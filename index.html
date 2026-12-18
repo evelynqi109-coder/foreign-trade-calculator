@@ -123,6 +123,32 @@
     <label>保险费（USD）</label>
     <input id="insurance" type="number" value="2" min="0">
 
+   
+<label>报价币种</label>
+<select id="currency">
+  <option value="USD">USD - 美元</option>
+  <option value="EUR">EUR - 欧元</option>
+  <option value="GBP">GBP - 英镑</option>
+  <option value="CNY">CNY - 人民币</option>
+  <option value="SGD">SGD - 新加坡元</option>
+</select>
+
+<label>汇率（1 USD = 多少目标货币）</label>
+<input
+  id="exchangeRate"
+  type="number"
+  value="1"
+  min="0.000001"
+  step="any"
+  placeholder="请输入汇率"
+>
+
+<p class="hint">
+  USD 汇率默认为 1。选择其他币种后，请输入当天使用的汇率。
+</p>
+
+<p id="currencyResult" class="result"></p>
+
     <button onclick="quote()">计算报价</button>
 
     <p id="quoteResult" class="result"></p>
@@ -214,32 +240,71 @@
     // 一、FOB / CIF 报价计算
     function quote() {
 
-      const fields = [
-        "cost",
-        "local",
-        "profit",
-        "freight",
-        "insurance"
-      ];
+      
+function quote() {
 
-      if (!validNumbers(fields)) {
-        document.getElementById("quoteResult").innerText =
-          "请输入有效的非负金额！";
-        return;
-      }
+  const fields = [
+    "cost",
+    "local",
+    "profit",
+    "freight",
+    "insurance"
+  ];
 
-      const cost = number("cost");
-      const local = number("local");
-      const profit = number("profit");
-      const freight = number("freight");
-      const insurance = number("insurance");
+  if (!validNumbers(fields)) {
+    document.getElementById("quoteResult").innerText =
+      "请输入有效的非负金额！";
+    return;
+  }
 
-      const fob = cost + local + profit;
-      const cif = fob + freight + insurance;
+  const currency = document.getElementById("currency").value;
+  const exchangeRate = Number(
+    document.getElementById("exchangeRate").value
+  );
 
-      document.getElementById("quoteResult").innerText =
-        `FOB: $${fob.toFixed(2)} | CIF: $${cif.toFixed(2)}`;
-    }
+  if (
+    !Number.isFinite(exchangeRate) ||
+    exchangeRate <= 0
+  ) {
+    document.getElementById("quoteResult").innerText =
+      "请输入有效的汇率！";
+    return;
+  }
+
+  const cost = number("cost");
+  const local = number("local");
+  const profit = number("profit");
+  const freight = number("freight");
+  const insurance = number("insurance");
+
+  // 原始美元报价
+  const fobUSD = cost + local + profit;
+  const cifUSD = fobUSD + freight + insurance;
+
+  // 换算成目标币种
+  const fob = fobUSD * exchangeRate;
+  const cif = cifUSD * exchangeRate;
+
+  const symbol = {
+    USD: "$",
+    EUR: "€",
+    GBP: "£",
+    CNY: "¥",
+    SGD: "S$"
+  };
+
+  const currencySymbol = symbol[currency] || currency;
+
+  document.getElementById("quoteResult").innerText =
+    `FOB: ${currencySymbol}${fob.toFixed(2)} | ` +
+    `CIF: ${currencySymbol}${cif.toFixed(2)}`;
+
+  document.getElementById("currencyResult").innerText =
+    `原始美元报价：FOB $${fobUSD.toFixed(2)} | ` +
+    `CIF $${cifUSD.toFixed(2)}\n` +
+    `当前汇率：1 USD = ${exchangeRate} ${currency}`;
+}
+
 
     // 二、利润计算
     function calculateProfit() {
