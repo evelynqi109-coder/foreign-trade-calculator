@@ -198,13 +198,17 @@
 
     <h2>四、报价记录管理</h2>
 
-    <label>客户名称</label>
+    <label>公司名称 / Company Name</label>
+    <input id="companyName" type="text" placeholder="请输入公司名称 / Enter company name">
+
+    <label>客户名称 / Customer Name</label>
     <input id="customerName" type="text" placeholder="请输入客户名称">
 
-    <label>产品名称</label>
-    <input id="productName" type="text" placeholder="请输入产品名称">
+    <label>产品名称 / Product Name</label>
+    <input id="productName" type="text" placeholder="请输入产品名称 / Enter product name">
 
-    <button onclick="saveQuote()">保存当前报价</button>
+    <button onclick="saveQuote()">保存当前报价 / Save Quotation</button>
+    <button onclick="exportBilingualPDF()">生成双语报价单 / Export PDF</button>
 
     <p class="hint">
       提示：请先计算 FOB / CIF 报价，再保存报价记录。
@@ -240,8 +244,13 @@
       return true;
     }
 
+    // 保存最近一次成功计算的报价，供 PDF 报价单使用
+    let latestQuoteData = null;
+
     // 一、FOB / CIF 报价计算
     function quote() {
+
+      latestQuoteData = null;
 
       const fields = [
         "cost",
@@ -294,6 +303,21 @@
       };
 
       const currencySymbol = symbol[currency] || currency;
+
+      latestQuoteData = {
+        currency: currency,
+        currencySymbol: currencySymbol,
+        exchangeRate: exchangeRate,
+        fobUSD: fobUSD,
+        cifUSD: cifUSD,
+        fob: fob,
+        cif: cif,
+        cost: cost,
+        local: local,
+        profit: profit,
+        freight: freight,
+        insurance: insurance
+      };
 
       document.getElementById("quoteResult").innerText =
         `FOB: ${currencySymbol}${fob.toFixed(2)} | ` +
@@ -434,6 +458,137 @@
 
       document.getElementById("customerName").value = "";
       document.getElementById("productName").value = "";
+    }
+
+
+    // 五、生成中英文双语报价单，并调用浏览器打印/保存为 PDF
+    function exportBilingualPDF() {
+      const customer = document.getElementById("customerName").value.trim();
+      const product = document.getElementById("productName").value.trim();
+      const company = document.getElementById("companyName").value.trim();
+
+      if (!company || !customer || !product) {
+        alert("请填写公司名称、客户名称和产品名称。\nPlease enter company name, customer name and product name.");
+        return;
+      }
+
+      // 导出前重新计算，确保报价单使用当前输入的数据
+      quote();
+
+      if (!latestQuoteData) {
+        alert("请先输入有效数据并计算报价。\nPlease calculate a valid quotation first.");
+        return;
+      }
+
+      const q = latestQuoteData;
+      const date = new Date().toLocaleDateString();
+      const esc = function(value) {
+        return String(value).replace(/[&<>"']/g, function(ch) {
+          return {
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;"
+          }[ch];
+        });
+      };
+      const money = function(value) {
+        return q.currencySymbol + Number(value).toFixed(2) + " " + q.currency;
+      };
+
+      const printWindow = window.open("", "_blank");
+      if (!printWindow) {
+        alert("浏览器阻止了弹出窗口，请允许此网站打开弹出窗口后重试。\nYour browser blocked the pop-up. Please allow pop-ups and try again.");
+        return;
+      }
+
+      const documentHTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quotation - ${esc(customer)}</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: Arial, "Microsoft YaHei", sans-serif; color: #243247; margin: 0; padding: 34px; }
+  .sheet { max-width: 850px; margin: auto; }
+  .top { border-bottom: 3px solid #174ea6; padding-bottom: 18px; margin-bottom: 24px; }
+  h1 { color: #174ea6; margin: 0 0 6px; font-size: 28px; letter-spacing: 1px; }
+  .sub { color: #667085; font-size: 13px; }
+  .company { font-size: 18px; font-weight: bold; margin-bottom: 8px; }
+  .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px; margin: 20px 0; }
+  .meta div { padding: 10px 12px; background: #f4f6f9; border-radius: 5px; }
+  .label { display: block; color: #667085; font-size: 12px; margin-bottom: 5px; }
+  .value { font-weight: bold; overflow-wrap: anywhere; }
+  table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+  th { background: #174ea6; color: white; text-align: left; }
+  th, td { padding: 12px; border: 1px solid #d7deea; }
+  td:last-child, th:last-child { text-align: right; }
+  .total { font-weight: bold; background: #eef4ff; }
+  .exchange { margin-top: 18px; padding: 12px; background: #f4f6f9; line-height: 1.7; }
+  .note { margin-top: 28px; border-top: 1px solid #d7deea; padding-top: 14px; color: #667085; font-size: 12px; line-height: 1.7; }
+  .signature { margin-top: 46px; display: flex; justify-content: space-between; gap: 30px; }
+  .signature div { width: 45%; border-top: 1px solid #8993a4; padding-top: 8px; font-size: 12px; }
+  @media print { body { padding: 12mm; } .sheet { max-width: none; } }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <div class="top">
+    <div class="company">${esc(company)}</div>
+    <h1>QUOTATION</h1>
+    <div class="sub">报价单 · Bilingual Commercial Quotation</div>
+  </div>
+
+  <div class="meta">
+    <div><span class="label">客户名称 / Customer</span><span class="value">${esc(customer)}</span></div>
+    <div><span class="label">产品名称 / Product</span><span class="value">${esc(product)}</span></div>
+    <div><span class="label">报价日期 / Date</span><span class="value">${esc(date)}</span></div>
+    <div><span class="label">报价币种 / Currency</span><span class="value">${esc(q.currency)}</span></div>
+  </div>
+
+  <table>
+    <thead>
+      <tr><th>报价项目 / Description</th><th>金额 / Amount</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>FOB 离岸价 / FOB Price</td><td>${money(q.fob)}</td></tr>
+      <tr><td>CIF 到岸价 / CIF Price</td><td>${money(q.cif)}</td></tr>
+      <tr class="total"><td>FOB 美元参考价 / FOB Reference (USD)</td><td>$${q.fobUSD.toFixed(2)} USD</td></tr>
+      <tr class="total"><td>CIF 美元参考价 / CIF Reference (USD)</td><td>$${q.cifUSD.toFixed(2)} USD</td></tr>
+    </tbody>
+  </table>
+
+  <div class="exchange">
+    <strong>汇率说明 / Exchange Rate</strong><br>
+    1 USD = ${Number(q.exchangeRate).toLocaleString()} ${esc(q.currency)}<br>
+    报价按上述汇率换算。/ Prices are converted using the exchange rate stated above.
+  </div>
+
+  <div class="note">
+    <strong>备注 / Remarks</strong><br>
+    本报价以双方最终确认的产品规格、数量及贸易条款为准。<br>
+    This quotation is subject to final confirmation of product specifications, quantity and trade terms.
+  </div>
+
+  <div class="signature">
+    <div>报价方签字 / Authorized Signature</div>
+    <div>客户确认 / Customer Acceptance</div>
+  </div>
+</div>
+<script>
+  window.onload = function() {
+    window.focus();
+    window.print();
+  };
+<\/script>
+</body>
+</html>`;
+
+      printWindow.document.open();
+      printWindow.document.write(documentHTML);
+      printWindow.document.close();
     }
 
     // 显示历史报价
