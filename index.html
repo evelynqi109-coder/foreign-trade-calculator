@@ -14,20 +14,28 @@
       background: #f4f6f9;
       color: #243247;
     }
+
     h1 { color: #174ea6; }
+
     .card {
       background: white;
       padding: 20px;
       margin: 16px 0;
       border-radius: 12px;
     }
-    label { display: block; margin-top: 12px; }
+
+    label {
+      display: block;
+      margin-top: 12px;
+    }
+
     input {
       box-sizing: border-box;
       width: 100%;
       padding: 10px;
       margin-top: 5px;
     }
+
     button {
       margin-top: 16px;
       padding: 11px 20px;
@@ -37,124 +45,164 @@
       border-radius: 6px;
       cursor: pointer;
     }
-    .result { font-weight: bold; color: #087443; }
+
+    .result {
+      font-weight: bold;
+      color: #087443;
+    }
   </style>
 </head>
+
 <body>
   <h1>🌍 外贸综合计算器</h1>
   <p>报价、利润和物流体积计算</p>
 
   <div class="card">
     <h2>一、FOB / CIF 报价</h2>
+
     <label>产品成本（USD）</label>
-    <input id="cost" type="number" value="100">
+    <input id="cost" type="number" value="100" min="0">
+
     <label>国内费用（USD）</label>
-    <input id="local" type="number" value="10">
+    <input id="local" type="number" value="10" min="0">
+
     <label>利润（USD）</label>
-    <input id="profit" type="number" value="20">
+    <input id="profit" type="number" value="20" min="0">
+
     <label>海运费（USD）</label>
-    <input id="freight" type="number" value="30">
+    <input id="freight" type="number" value="30" min="0">
+
     <label>保险费（USD）</label>
-    <input id="insurance" type="number" value="2">
+    <input id="insurance" type="number" value="2" min="0">
+
     <button onclick="quote()">计算报价</button>
     <p id="quoteResult" class="result"></p>
   </div>
 
   <div class="card">
     <h2>二、利润计算</h2>
+
     <label>销售收入（USD）</label>
-    <input id="revenue" type="number" value="150">
+    <input id="revenue" type="number" value="150" min="0">
+
     <label>总成本（USD）</label>
-    <input id="totalCost" type="number" value="110">
+    <input id="totalCost" type="number" value="110" min="0">
+
     <button onclick="calculateProfit()">计算利润</button>
     <p id="profitResult" class="result"></p>
   </div>
 
   <div class="card">
     <h2>三、产品体积 CBM</h2>
+
     <label>长度（cm）</label>
-    <input id="length" type="number" value="50">
+    <input id="length" type="number" value="50" min="0">
+
     <label>宽度（cm）</label>
-    <input id="width" type="number" value="40">
+    <input id="width" type="number" value="40" min="0">
+
     <label>高度（cm）</label>
-    <input id="height" type="number" value="30">
+    <input id="height" type="number" value="30" min="0">
+
     <label>箱数</label>
-    <input id="quantity" type="number" value="10">
+    <input id="quantity" type="number" value="10" min="0">
+
     <button onclick="calculateCBM()">计算体积</button>
     <p id="cbmResult" class="result"></p>
   </div>
 
   <script>
+    // 读取输入框中的数字
     function number(id) {
       return Number(document.getElementById(id).value);
     }
-function quote() {
-  const fields = ['cost', 'local', 'profit', 'freight', 'insurance'];
 
-  // 检查输入是否为空或不是有效数字
-  for (const id of fields) {
-    const value = document.getElementById(id).value;
+    // 一、FOB 和 CIF 报价计算
+    function quote() {
+      const fields = [
+        'cost',
+        'local',
+        'profit',
+        'freight',
+        'insurance'
+      ];
 
-    if (value.trim() === '' || !Number.isFinite(Number(value))) {
+      for (const id of fields) {
+        const value = document.getElementById(id).value;
+
+        if (value.trim() === '' || !Number.isFinite(Number(value))) {
+          document.getElementById('quoteResult').innerText =
+            '请输入所有费用的有效数字！';
+          return;
+        }
+
+        if (Number(value) < 0) {
+          document.getElementById('quoteResult').innerText =
+            '费用不能为负数！';
+          return;
+        }
+      }
+
+      const cost = number('cost');
+      const local = number('local');
+      const profit = number('profit');
+      const freight = number('freight');
+      const insurance = number('insurance');
+
+      const fob = cost + local + profit;
+      const cif = fob + freight + insurance;
+
       document.getElementById('quoteResult').innerText =
-        '请输入所有费用的有效数字！';
-      return;
+        `FOB: $${fob.toFixed(2)} | CIF: $${cif.toFixed(2)}`;
     }
 
-    if (Number(value) < 0) {
-      document.getElementById('quoteResult').innerText =
-        '费用不能为负数！';
-      return;
-    }
-  }
-
-  // 读取输入数据
-  const cost = number('cost');
-  const local = number('local');
-  const profit = number('profit');
-  const freight = number('freight');
-  const insurance = number('insurance');
-
-  // 计算报价
-  const fob = cost + local + profit;
-  const cif = fob + freight + insurance;
-
-  // 显示结果
-  document.getElementById('quoteResult').innerText =
-    `FOB: $${fob.toFixed(2)} | CIF: $${cif.toFixed(2)}`;
-}
-
-  }
-
-  // 读取输入数据
-  const cost = number('cost');
-  const local = number('local');
-  const profit = number('profit');
-  const freight = number('freight');
-  const insurance = number('insurance');
-
-  // 计算报价
-  const fob = cost + local + profit;
-  const cif = fob + freight + insurance;
-
-  // 显示结果
-  document.getElementById('quoteResult').innerText =
-    `FOB: $${fob.toFixed(2)} | CIF: $${cif.toFixed(2)}`;
-}
-
-
+    // 二、利润计算
     function calculateProfit() {
       const revenue = number('revenue');
       const cost = number('totalCost');
+
+      if (
+        document.getElementById('revenue').value.trim() === '' ||
+        document.getElementById('totalCost').value.trim() === '' ||
+        !Number.isFinite(revenue) ||
+        !Number.isFinite(cost) ||
+        revenue < 0 ||
+        cost < 0
+      ) {
+        document.getElementById('profitResult').innerText =
+          '请输入有效的非负金额！';
+        return;
+      }
+
       const profit = revenue - cost;
       const margin = revenue > 0 ? profit / revenue * 100 : 0;
+
       document.getElementById('profitResult').innerText =
         `利润: $${profit.toFixed(2)} | 利润率: ${margin.toFixed(2)}%`;
     }
 
+    // 三、CBM 体积计算
     function calculateCBM() {
-      const cbm = number('length') * number('width') *
-        number('height') / 1000000 * number('quantity');
+      const fields = ['length', 'width', 'height', 'quantity'];
+
+      for (const id of fields) {
+        const value = document.getElementById(id).value;
+
+        if (value.trim() === '' || !Number.isFinite(Number(value)) ||
+            Number(value) < 0) {
+          document.getElementById('cbmResult').innerText =
+            '请输入有效的尺寸和箱数！';
+          return;
+        }
+      }
+
+      const cbm =
+        number('length') *
+        number('width') *
+        number('height') /
+        1000000 *
+        number('quantity');
+
       document.getElementById('cbmResult').innerText =
         `总计体积: ${cbm.toFixed(4)} CBM`;
     }
