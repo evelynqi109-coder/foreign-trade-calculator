@@ -1,0 +1,116 @@
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>外贸综合计算器</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 650px;
+      margin: 30px auto;
+      padding: 20px;
+      background: #f4f6f9;
+      color: #243247;
+    }
+    h1 { color: #174ea6; }
+    .card {
+      background: white;
+      padding: 20px;
+      margin: 16px 0;
+      border-radius: 12px;
+    }
+    label { display: block; margin-top: 12px; }
+    input {
+      box-sizing: border-box;
+      width: 100%;
+      padding: 10px;
+      margin-top: 5px;
+    }
+    button {
+      margin-top: 16px;
+      padding: 11px 20px;
+      background: #174ea6;
+      color: white;
+      border: 0;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .result { font-weight: bold; color: #087443; }
+  </style>
+</head>
+<body>
+  <h1>🌍 外贸综合计算器</h1>
+  <p>报价、利润和物流体积计算</p>
+
+  <div class="card">
+    <h2>一、FOB / CIF 报价</h2>
+    <label>产品成本（USD）</label>
+    <input id="cost" type="number" value="100">
+    <label>国内费用（USD）</label>
+    <input id="local" type="number" value="10">
+    <label>利润（USD）</label>
+    <input id="profit" type="number" value="20">
+    <label>海运费（USD）</label>
+    <input id="freight" type="number" value="30">
+    <label>保险费（USD）</label>
+    <input id="insurance" type="number" value="2">
+    <button onclick="quote()">计算报价</button>
+    <p id="quoteResult" class="result"></p>
+  </div>
+
+  <div class="card">
+    <h2>二、利润计算</h2>
+    <label>销售收入（USD）</label>
+    <input id="revenue" type="number" value="150">
+    <label>总成本（USD）</label>
+    <input id="totalCost" type="number" value="110">
+    <button onclick="calculateProfit()">计算利润</button>
+    <p id="profitResult" class="result"></p>
+  </div>
+
+  <div class="card">
+    <h2>三、产品体积 CBM</h2>
+    <label>长度（cm）</label>
+    <input id="length" type="number" value="50">
+    <label>宽度（cm）</label>
+    <input id="width" type="number" value="40">
+    <label>高度（cm）</label>
+    <input id="height" type="number" value="30">
+    <label>箱数</label>
+    <input id="quantity" type="number" value="10">
+    <button onclick="calculateCBM()">计算体积</button>
+    <p id="cbmResult" class="result"></p>
+  </div>
+
+  <script>
+    function number(id) {
+      return Number(document.getElementById(id).value);
+    }
+
+    function quote() {
+      const fob = number('cost') + number('local') + number('profit');
+      const cif = fob + number('freight') + number('insurance');
+      document.getElementById('quoteResult').innerText =
+        `FOB: $${fob.toFixed(2)} | CIF: $${cif.toFixed(2)}`;
+    }
+
+    function calculateProfit() {
+      const revenue = number('revenue');
+      const cost = number('totalCost');
+      const profit = revenue - cost;
+      const margin = revenue > 0 ? profit / revenue * 100 : 0;
+      document.getElementById('profitResult').innerText =
+        `利润: $${profit.toFixed(2)} | 利润率: ${margin.toFixed(2)}%`;
+    }
+
+    function calculateCBM() {
+      const cbm = number('length') * number('width') *
+        number('height') / 1000000 * number('quantity');
+      document.getElementById('cbmResult').innerText =
+        `总计体积: ${cbm.toFixed(4)} CBM`;
+    }
+  </script>
+</body>
+</html>
