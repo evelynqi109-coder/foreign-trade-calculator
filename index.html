@@ -89,12 +89,43 @@
       return Number(document.getElementById(id).value);
     }
 
-    function quote() {
-      const fob = number('cost') + number('local') + number('profit');
-      const cif = fob + number('freight') + number('insurance');
+    
+function quote() {
+  const fields = ['cost', 'local', 'profit', 'freight', 'insurance'];
+
+  // 检查输入是否为空或不是有效数字
+  for (const id of fields) {
+    const value = document.getElementById(id).value;
+
+    if (value.trim() === '' || !Number.isFinite(Number(value))) {
       document.getElementById('quoteResult').innerText =
-        `FOB: $${fob.toFixed(2)} | CIF: $${cif.toFixed(2)}`;
+        '请输入所有费用的有效数字！';
+      return;
     }
+
+    if (Number(value) < 0) {
+      document.getElementById('quoteResult').innerText =
+        '费用不能为负数！';
+      return;
+    }
+  }
+
+  // 读取输入数据
+  const cost = number('cost');
+  const local = number('local');
+  const profit = number('profit');
+  const freight = number('freight');
+  const insurance = number('insurance');
+
+  // 计算报价
+  const fob = cost + local + profit;
+  const cif = fob + freight + insurance;
+
+  // 显示结果
+  document.getElementById('quoteResult').innerText =
+    `FOB: $${fob.toFixed(2)} | CIF: $${cif.toFixed(2)}`;
+}
+
 
     function calculateProfit() {
       const revenue = number('revenue');
