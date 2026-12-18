@@ -88,8 +88,6 @@
     function number(id) {
       return Number(document.getElementById(id).value);
     }
-
-    
 function quote() {
   const fields = ['cost', 'local', 'profit', 'freight', 'insurance'];
 
@@ -108,6 +106,24 @@ function quote() {
         '费用不能为负数！';
       return;
     }
+  }
+
+  // 读取输入数据
+  const cost = number('cost');
+  const local = number('local');
+  const profit = number('profit');
+  const freight = number('freight');
+  const insurance = number('insurance');
+
+  // 计算报价
+  const fob = cost + local + profit;
+  const cif = fob + freight + insurance;
+
+  // 显示结果
+  document.getElementById('quoteResult').innerText =
+    `FOB: $${fob.toFixed(2)} | CIF: $${cif.toFixed(2)}`;
+}
+
   }
 
   // 读取输入数据
