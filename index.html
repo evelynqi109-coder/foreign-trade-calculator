@@ -34,13 +34,16 @@
       margin-top: 12px;
     }
 
-    input {
+    input,
+    select {
       box-sizing: border-box;
       width: 100%;
       padding: 10px;
       margin-top: 5px;
       border: 1px solid #ccc;
       border-radius: 6px;
+      background: white;
+      font-size: 14px;
     }
 
     button {
@@ -71,6 +74,7 @@
       color: #087443;
       margin-top: 15px;
       line-height: 1.8;
+      white-space: pre-line;
     }
 
     .history-item {
@@ -123,31 +127,30 @@
     <label>保险费（USD）</label>
     <input id="insurance" type="number" value="2" min="0">
 
-   
-<label>报价币种</label>
-<select id="currency">
-  <option value="USD">USD - 美元</option>
-  <option value="EUR">EUR - 欧元</option>
-  <option value="GBP">GBP - 英镑</option>
-  <option value="CNY">CNY - 人民币</option>
-  <option value="SGD">SGD - 新加坡元</option>
-</select>
+    <label>报价币种</label>
+    <select id="currency">
+      <option value="USD">USD - 美元</option>
+      <option value="EUR">EUR - 欧元</option>
+      <option value="GBP">GBP - 英镑</option>
+      <option value="CNY">CNY - 人民币</option>
+      <option value="SGD">SGD - 新加坡元</option>
+    </select>
 
-<label>汇率（1 USD = 多少目标货币）</label>
-<input
-  id="exchangeRate"
-  type="number"
-  value="1"
-  min="0.000001"
-  step="any"
-  placeholder="请输入汇率"
->
+    <label>汇率（1 USD = 多少目标货币）</label>
+    <input
+      id="exchangeRate"
+      type="number"
+      value="1"
+      min="0.000001"
+      step="any"
+      placeholder="请输入汇率"
+    >
 
-<p class="hint">
-  USD 汇率默认为 1。选择其他币种后，请输入当天使用的汇率。
-</p>
+    <p class="hint">
+      USD 汇率默认为 1。选择其他币种后，请输入当天使用的汇率。
+    </p>
 
-<p id="currencyResult" class="result"></p>
+    <p id="currencyResult" class="result"></p>
 
     <button onclick="quote()">计算报价</button>
 
@@ -240,71 +243,67 @@
     // 一、FOB / CIF 报价计算
     function quote() {
 
-      
-function quote() {
+      const fields = [
+        "cost",
+        "local",
+        "profit",
+        "freight",
+        "insurance"
+      ];
 
-  const fields = [
-    "cost",
-    "local",
-    "profit",
-    "freight",
-    "insurance"
-  ];
+      if (!validNumbers(fields)) {
+        document.getElementById("quoteResult").innerText =
+          "请输入有效的非负金额！";
+        return;
+      }
 
-  if (!validNumbers(fields)) {
-    document.getElementById("quoteResult").innerText =
-      "请输入有效的非负金额！";
-    return;
-  }
+      const currency = document.getElementById("currency").value;
+      const exchangeRate = Number(
+        document.getElementById("exchangeRate").value
+      );
 
-  const currency = document.getElementById("currency").value;
-  const exchangeRate = Number(
-    document.getElementById("exchangeRate").value
-  );
+      if (
+        !Number.isFinite(exchangeRate) ||
+        exchangeRate <= 0
+      ) {
+        document.getElementById("quoteResult").innerText =
+          "请输入有效的汇率！";
+        return;
+      }
 
-  if (
-    !Number.isFinite(exchangeRate) ||
-    exchangeRate <= 0
-  ) {
-    document.getElementById("quoteResult").innerText =
-      "请输入有效的汇率！";
-    return;
-  }
+      const cost = number("cost");
+      const local = number("local");
+      const profit = number("profit");
+      const freight = number("freight");
+      const insurance = number("insurance");
 
-  const cost = number("cost");
-  const local = number("local");
-  const profit = number("profit");
-  const freight = number("freight");
-  const insurance = number("insurance");
+      // 原始美元报价
+      const fobUSD = cost + local + profit;
+      const cifUSD = fobUSD + freight + insurance;
 
-  // 原始美元报价
-  const fobUSD = cost + local + profit;
-  const cifUSD = fobUSD + freight + insurance;
+      // 换算成目标币种
+      const fob = fobUSD * exchangeRate;
+      const cif = cifUSD * exchangeRate;
 
-  // 换算成目标币种
-  const fob = fobUSD * exchangeRate;
-  const cif = cifUSD * exchangeRate;
+      const symbol = {
+        USD: "$",
+        EUR: "€",
+        GBP: "£",
+        CNY: "¥",
+        SGD: "S$"
+      };
 
-  const symbol = {
-    USD: "$",
-    EUR: "€",
-    GBP: "£",
-    CNY: "¥",
-    SGD: "S$"
-  };
+      const currencySymbol = symbol[currency] || currency;
 
-  const currencySymbol = symbol[currency] || currency;
+      document.getElementById("quoteResult").innerText =
+        `FOB: ${currencySymbol}${fob.toFixed(2)} | ` +
+        `CIF: ${currencySymbol}${cif.toFixed(2)}`;
 
-  document.getElementById("quoteResult").innerText =
-    `FOB: ${currencySymbol}${fob.toFixed(2)} | ` +
-    `CIF: ${currencySymbol}${cif.toFixed(2)}`;
-
-  document.getElementById("currencyResult").innerText =
-    `原始美元报价：FOB $${fobUSD.toFixed(2)} | ` +
-    `CIF $${cifUSD.toFixed(2)}\n` +
-    `当前汇率：1 USD = ${exchangeRate} ${currency}`;
-}
-
+      document.getElementById("currencyResult").innerText =
+        `原始美元报价：FOB $${fobUSD.toFixed(2)} | ` +
+        `CIF $${cifUSD.toFixed(2)}\n` +
+        `当前汇率：1 USD = ${exchangeRate} ${currency}`;
+    }
 
     // 二、利润计算
     function calculateProfit() {
@@ -359,9 +358,12 @@ function quote() {
     // 读取本地报价记录
     function getQuoteRecords() {
       try {
-        return JSON.parse(
+        const records = JSON.parse(
           localStorage.getItem("tradeQuotes") || "[]"
         );
+
+        return Array.isArray(records) ? records : [];
+
       } catch (error) {
         return [];
       }
@@ -388,7 +390,11 @@ function quote() {
 
       const result = resultElement.textContent.trim();
 
-      if (!result.startsWith("FOB: $")) {
+      // 检查是否已经成功计算报价
+      if (
+        !result ||
+        result.startsWith("请输入")
+      ) {
         alert("请先计算有效的 FOB / CIF 报价！");
         return;
       }
@@ -397,6 +403,13 @@ function quote() {
         customer: customer,
         product: product,
         result: result,
+
+        // 保存币种和汇率
+        currency: document.getElementById("currency").value,
+        exchangeRate: Number(
+          document.getElementById("exchangeRate").value
+        ),
+
         date: new Date().toLocaleString()
       };
 
@@ -409,6 +422,7 @@ function quote() {
           "tradeQuotes",
           JSON.stringify(records)
         );
+
       } catch (error) {
         alert("保存失败，可能是浏览器存储空间不足或不可用。");
         return;
@@ -448,7 +462,9 @@ function quote() {
         title.className = "history-title";
 
         title.textContent =
-          record.customer + " - " + record.product;
+          (record.customer || "未填写客户") +
+          " - " +
+          (record.product || "未填写产品");
 
         const details = document.createElement("p");
         details.className = "history-details";
@@ -457,7 +473,9 @@ function quote() {
           (record.result ||
             ("FOB: " + (record.fob || "") +
              " | CIF: " + (record.cif || ""))) +
-          " | 时间: " + record.date;
+          " | 币种: " + (record.currency || "USD") +
+          " | 汇率: " + (record.exchangeRate || 1) +
+          " | 时间: " + (record.date || "");
 
         const deleteButton = document.createElement("button");
         deleteButton.className = "delete-button";
