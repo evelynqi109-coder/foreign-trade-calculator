@@ -5,23 +5,28 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>外贸综合计算器</title>
+
   <style>
     body {
       font-family: Arial, sans-serif;
-      max-width: 650px;
+      max-width: 750px;
       margin: 30px auto;
       padding: 20px;
       background: #f4f6f9;
       color: #243247;
     }
 
-    h1 { color: #174ea6; }
+    h1 {
+      color: #174ea6;
+      text-align: center;
+    }
 
     .card {
       background: white;
       padding: 20px;
       margin: 16px 0;
       border-radius: 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.05);
     }
 
     label {
@@ -34,6 +39,8 @@
       width: 100%;
       padding: 10px;
       margin-top: 5px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
     }
 
     button {
@@ -46,17 +53,58 @@
       cursor: pointer;
     }
 
+    button:hover {
+      background: #0d3880;
+    }
+
+    .delete-button {
+      background: #c0392b;
+      margin-top: 8px;
+    }
+
+    .delete-button:hover {
+      background: #922b21;
+    }
+
     .result {
       font-weight: bold;
       color: #087443;
+      margin-top: 15px;
+      line-height: 1.8;
+    }
+
+    .history-item {
+      padding: 14px 0;
+      border-bottom: 1px solid #ddd;
+      overflow-wrap: anywhere;
+    }
+
+    .history-item:last-child {
+      border-bottom: none;
+    }
+
+    .history-title {
+      font-weight: bold;
+      color: #174ea6;
+    }
+
+    .history-details {
+      line-height: 1.7;
+    }
+
+    .hint {
+      color: #666;
+      font-size: 13px;
     }
   </style>
 </head>
 
 <body>
-  <h1>🌍 外贸综合计算器</h1>
-  <p>报价、利润和物流体积计算</p>
 
+  <h1>🌍 外贸综合计算器</h1>
+  <p style="text-align:center;">报价、利润和物流体积计算</p>
+
+  <!-- 一、FOB / CIF 报价计算 -->
   <div class="card">
     <h2>一、FOB / CIF 报价</h2>
 
@@ -76,9 +124,11 @@
     <input id="insurance" type="number" value="2" min="0">
 
     <button onclick="quote()">计算报价</button>
+
     <p id="quoteResult" class="result"></p>
   </div>
 
+  <!-- 二、利润计算 -->
   <div class="card">
     <h2>二、利润计算</h2>
 
@@ -89,9 +139,11 @@
     <input id="totalCost" type="number" value="110" min="0">
 
     <button onclick="calculateProfit()">计算利润</button>
+
     <p id="profitResult" class="result"></p>
   </div>
 
+  <!-- 三、CBM 体积计算 -->
   <div class="card">
     <h2>三、产品体积 CBM</h2>
 
@@ -108,195 +160,274 @@
     <input id="quantity" type="number" value="10" min="0">
 
     <button onclick="calculateCBM()">计算体积</button>
+
     <p id="cbmResult" class="result"></p>
   </div>
 
+  <!-- 四、报价记录管理 -->
+  <div class="card" id="quote-history">
+
+    <h2>四、报价记录管理</h2>
+
+    <label>客户名称</label>
+    <input id="customerName" type="text" placeholder="请输入客户名称">
+
+    <label>产品名称</label>
+    <input id="productName" type="text" placeholder="请输入产品名称">
+
+    <button onclick="saveQuote()">保存当前报价</button>
+
+    <p class="hint">
+      提示：请先计算 FOB / CIF 报价，再保存报价记录。
+    </p>
+
+    <h3>历史报价</h3>
+
+    <div id="quoteHistoryList">暂无报价记录</div>
+
+  </div>
+
   <script>
+
     // 读取输入框中的数字
     function number(id) {
       return Number(document.getElementById(id).value);
     }
 
-    // 一、FOB 和 CIF 报价计算
-    function quote() {
-      const fields = [
-        'cost',
-        'local',
-        'profit',
-        'freight',
-        'insurance'
-      ];
-
-      for (const id of fields) {
+    // 检查数字输入
+    function validNumbers(ids) {
+      for (const id of ids) {
         const value = document.getElementById(id).value;
 
-        if (value.trim() === '' || !Number.isFinite(Number(value))) {
-          document.getElementById('quoteResult').innerText =
-            '请输入所有费用的有效数字！';
-          return;
-        }
-
-        if (Number(value) < 0) {
-          document.getElementById('quoteResult').innerText =
-            '费用不能为负数！';
-          return;
+        if (
+          value.trim() === "" ||
+          !Number.isFinite(Number(value)) ||
+          Number(value) < 0
+        ) {
+          return false;
         }
       }
 
-      const cost = number('cost');
-      const local = number('local');
-      const profit = number('profit');
-      const freight = number('freight');
-      const insurance = number('insurance');
+      return true;
+    }
+
+    // 一、FOB / CIF 报价计算
+    function quote() {
+
+      const fields = [
+        "cost",
+        "local",
+        "profit",
+        "freight",
+        "insurance"
+      ];
+
+      if (!validNumbers(fields)) {
+        document.getElementById("quoteResult").innerText =
+          "请输入有效的非负金额！";
+        return;
+      }
+
+      const cost = number("cost");
+      const local = number("local");
+      const profit = number("profit");
+      const freight = number("freight");
+      const insurance = number("insurance");
 
       const fob = cost + local + profit;
       const cif = fob + freight + insurance;
 
-      document.getElementById('quoteResult').innerText =
+      document.getElementById("quoteResult").innerText =
         `FOB: $${fob.toFixed(2)} | CIF: $${cif.toFixed(2)}`;
     }
 
     // 二、利润计算
     function calculateProfit() {
-      const revenue = number('revenue');
-      const cost = number('totalCost');
 
-      if (
-        document.getElementById('revenue').value.trim() === '' ||
-        document.getElementById('totalCost').value.trim() === '' ||
-        !Number.isFinite(revenue) ||
-        !Number.isFinite(cost) ||
-        revenue < 0 ||
-        cost < 0
-      ) {
-        document.getElementById('profitResult').innerText =
-          '请输入有效的非负金额！';
+      const fields = ["revenue", "totalCost"];
+
+      if (!validNumbers(fields)) {
+        document.getElementById("profitResult").innerText =
+          "请输入有效的非负金额！";
         return;
       }
 
-      const profit = revenue - cost;
-      const margin = revenue > 0 ? profit / revenue * 100 : 0;
+      const revenue = number("revenue");
+      const cost = number("totalCost");
 
-      document.getElementById('profitResult').innerText =
+      const profit = revenue - cost;
+      const margin = revenue > 0
+        ? profit / revenue * 100
+        : 0;
+
+      document.getElementById("profitResult").innerText =
         `利润: $${profit.toFixed(2)} | 利润率: ${margin.toFixed(2)}%`;
     }
 
     // 三、CBM 体积计算
     function calculateCBM() {
-      const fields = ['length', 'width', 'height', 'quantity'];
 
-      for (const id of fields) {
-        const value = document.getElementById(id).value;
+      const fields = [
+        "length",
+        "width",
+        "height",
+        "quantity"
+      ];
 
-        if (value.trim() === '' || !Number.isFinite(Number(value)) ||
-            Number(value) < 0) {
-          document.getElementById('cbmResult').innerText =
-            '请输入有效的尺寸和箱数！';
-          return;
-        }
+      if (!validNumbers(fields)) {
+        document.getElementById("cbmResult").innerText =
+          "请输入有效的尺寸和箱数！";
+        return;
       }
 
       const cbm =
-        number('length') *
-        number('width') *
-        number('height') /
+        number("length") *
+        number("width") *
+        number("height") /
         1000000 *
-        number('quantity');
+        number("quantity");
 
-      document.getElementById('cbmResult').innerText =
+      document.getElementById("cbmResult").innerText =
         `总计体积: ${cbm.toFixed(4)} CBM`;
     }
-  
-function saveQuote() {
-  const customer = document.getElementById("customerName").value.trim();
-  const product = document.getElementById("productName").value.trim();
 
-  if (!customer || !product) {
-    alert("请填写客户名称和产品名称！");
-    return;
-  }
+    // 读取本地报价记录
+    function getQuoteRecords() {
+      try {
+        return JSON.parse(
+          localStorage.getItem("tradeQuotes") || "[]"
+        );
+      } catch (error) {
+        return [];
+      }
+    }
 
-  const fob = document.getElementById("fobResult");
-  const cif = document.getElementById("cifResult");
+    // 四、保存报价
+    function saveQuote() {
 
-  if (!fob || !cif) {
-    alert("找不到报价结果，请检查原计算器的结果区域。");
-    return;
-  }
+      const customer = document
+        .getElementById("customerName")
+        .value.trim();
 
-  const record = {
-    customer: customer,
-    product: product,
-    fob: fob.textContent,
-    cif: cif.textContent,
-    date: new Date().toLocaleString()
-  };
+      const product = document
+        .getElementById("productName")
+        .value.trim();
 
-  const records = JSON.parse(localStorage.getItem("tradeQuotes") || "[]");
-  records.unshift(record);
+      if (!customer || !product) {
+        alert("请填写客户名称和产品名称！");
+        return;
+      }
 
-  localStorage.setItem("tradeQuotes", JSON.stringify(records));
+      const resultElement =
+        document.getElementById("quoteResult");
 
-  alert("报价保存成功！");
-  displayQuotes();
-}
+      const result = resultElement.textContent.trim();
 
-function displayQuotes() {
-  const records = JSON.parse(localStorage.getItem("tradeQuotes") || "[]");
-  const container = document.getElementById("quoteHistoryList");
+      if (!result.startsWith("FOB: $")) {
+        alert("请先计算有效的 FOB / CIF 报价！");
+        return;
+      }
 
-  if (!records.length) {
-    container.textContent = "暂无报价记录";
-    return;
-  }
+      const record = {
+        customer: customer,
+        product: product,
+        result: result,
+        date: new Date().toLocaleString()
+      };
 
-  container.innerHTML = "";
+      const records = getQuoteRecords();
 
-  records.forEach(function(record, index) {
-    const item = document.createElement("div");
-    item.style.padding = "12px";
-    item.style.borderBottom = "1px solid #ddd";
+      records.unshift(record);
 
-    const title = document.createElement("strong");
-    title.textContent = record.customer + " - " + record.product;
+      try {
+        localStorage.setItem(
+          "tradeQuotes",
+          JSON.stringify(records)
+        );
+      } catch (error) {
+        alert("保存失败，可能是浏览器存储空间不足或不可用。");
+        return;
+      }
 
-    const details = document.createElement("p");
-    details.textContent =
-      "FOB: " + record.fob +
-      " | CIF: " + record.cif +
-      " | 时间: " + record.date;
+      alert("报价保存成功！");
 
-    const deleteButton = document.createElement("button");
-    deleteButton.textContent = "删除";
-    deleteButton.onclick = function() {
-      const updated = JSON.parse(localStorage.getItem("tradeQuotes") || "[]");
-      updated.splice(index, 1);
-      localStorage.setItem("tradeQuotes", JSON.stringify(updated));
       displayQuotes();
-    };
 
-    item.appendChild(title);
-    item.appendChild(details);
-    item.appendChild(deleteButton);
-    container.appendChild(item);
-  });
-}
+      document.getElementById("customerName").value = "";
+      document.getElementById("productName").value = "";
+    }
 
-window.addEventListener("DOMContentLoaded", displayQuotes);
+    // 显示历史报价
+    function displayQuotes() {
+
+      const records = getQuoteRecords();
+
+      const container =
+        document.getElementById("quoteHistoryList");
+
+      if (!container) return;
+
+      container.innerHTML = "";
+
+      if (records.length === 0) {
+        container.textContent = "暂无报价记录";
+        return;
+      }
+
+      records.forEach(function(record, index) {
+
+        const item = document.createElement("div");
+        item.className = "history-item";
+
+        const title = document.createElement("div");
+        title.className = "history-title";
+
+        title.textContent =
+          record.customer + " - " + record.product;
+
+        const details = document.createElement("p");
+        details.className = "history-details";
+
+        details.textContent =
+          (record.result ||
+            ("FOB: " + (record.fob || "") +
+             " | CIF: " + (record.cif || ""))) +
+          " | 时间: " + record.date;
+
+        const deleteButton = document.createElement("button");
+        deleteButton.className = "delete-button";
+        deleteButton.textContent = "删除";
+
+        deleteButton.onclick = function() {
+
+          if (!confirm("确定要删除这条报价记录吗？")) {
+            return;
+          }
+
+          const updatedRecords = getQuoteRecords();
+
+          updatedRecords.splice(index, 1);
+
+          localStorage.setItem(
+            "tradeQuotes",
+            JSON.stringify(updatedRecords)
+          );
+
+          displayQuotes();
+        };
+
+        item.appendChild(title);
+        item.appendChild(details);
+        item.appendChild(deleteButton);
+
+        container.appendChild(item);
+      });
+    }
+
+    // 页面打开时自动显示历史记录
+    window.addEventListener("DOMContentLoaded", displayQuotes);
 
   </script>
 
-<section id="quote-history" style="margin:30px auto;max-width:900px;padding:20px;border:1px solid #ddd;border-radius:12px;">
-  <h2>报价记录管理</h2>
-
-  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:15px;">
-    <input id="customerName" placeholder="客户名称" />
-    <input id="productName" placeholder="产品名称" />
-    <button onclick="saveQuote()">保存当前报价</button>
-  </div>
-
-  <h3>历史报价</h3>
-  <div id="quoteHistoryList">暂无报价记录</div>
-</section>
 </body>
 </html>
