@@ -100,6 +100,39 @@
       color: #666;
       font-size: 13px;
     }
+
+    .library-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+
+    .library-item {
+      border: 1px solid #e0e5ed;
+      border-radius: 8px;
+      padding: 12px;
+      margin: 10px 0;
+      overflow-wrap: anywhere;
+    }
+
+    .library-item strong { color: #174ea6; }
+
+    .secondary-button { background: #52657d; }
+    .secondary-button:hover { background: #35465b; }
+
+    .small-button { padding: 7px 12px; margin: 8px 6px 0 0; }
+
+    textarea {
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 64px;
+      padding: 10px;
+      margin-top: 5px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font: inherit;
+      resize: vertical;
+    }
   </style>
 </head>
 
@@ -198,6 +231,18 @@
 
     <h2>四、报价记录管理</h2>
 
+    <label>选择已保存客户 / Select Customer</label>
+    <select id="customerSelect" onchange="loadSelectedCustomer()">
+      <option value="">-- 选择客户，自动填写资料 --</option>
+    </select>
+
+    <label>选择已保存产品 / Select Product</label>
+    <select id="productSelect" onchange="loadSelectedProduct()">
+      <option value="">-- 选择产品，自动填写资料 --</option>
+    </select>
+
+    <p class="hint">选择客户和产品后，系统会自动填入报价信息；也可以手动修改。</p>
+
     <label>公司名称 / Company Name</label>
     <input id="companyName" type="text" placeholder="请输入公司名称 / Enter company name">
 
@@ -206,6 +251,9 @@
 
     <label>产品名称 / Product Name</label>
     <input id="productName" type="text" placeholder="请输入产品名称 / Enter product name">
+
+    <label>产品规格 / Product Specifications</label>
+    <textarea id="productSpec" placeholder="选择产品后自动填写，也可以手动修改"></textarea>
 
     <button onclick="saveQuote()">保存当前报价 / Save Quotation</button>
     <button onclick="exportBilingualPDF()">生成双语报价单 / Export PDF</button>
@@ -218,6 +266,48 @@
 
     <div id="quoteHistoryList">暂无报价记录</div>
 
+  </div>
+
+  <!-- 五、客户资料库 -->
+  <div class="card">
+    <h2>五、客户资料库 / Customer Database</h2>
+    <div class="library-grid">
+      <div>
+        <label>客户名称 / Customer Name</label>
+        <input id="libCustomerName" type="text" placeholder="客户名称">
+      </div>
+      <div>
+        <label>公司名称 / Company</label>
+        <input id="libCustomerCompany" type="text" placeholder="公司名称">
+      </div>
+      <div>
+        <label>国家或地区 / Country</label>
+        <input id="libCustomerCountry" type="text" placeholder="国家或地区">
+      </div>
+      <div>
+        <label>邮箱 / Email</label>
+        <input id="libCustomerEmail" type="email" placeholder="客户邮箱">
+      </div>
+      <div>
+        <label>电话 / Phone</label>
+        <input id="libCustomerPhone" type="text" placeholder="联系电话">
+      </div>
+    </div>
+    <button onclick="saveCustomer()">保存客户资料 / Save Customer</button>
+    <div id="customerLibraryList"></div>
+  </div>
+
+  <!-- 六、产品资料库 -->
+  <div class="card">
+    <h2>六、产品资料库 / Product Database</h2>
+    <label>产品名称 / Product Name</label>
+    <input id="libProductName" type="text" placeholder="产品名称">
+    <label>产品规格 / Specifications</label>
+    <textarea id="libProductSpec" placeholder="型号、材质、尺寸、包装等"></textarea>
+    <label>产品成本（USD）/ Unit Cost</label>
+    <input id="libProductCost" type="number" min="0" step="any" placeholder="产品成本（美元）">
+    <button onclick="saveProduct()">保存产品资料 / Save Product</button>
+    <div id="productLibraryList"></div>
   </div>
 
   <script>
@@ -433,7 +523,8 @@
         exchangeRate: Number(
           document.getElementById("exchangeRate").value
         ),
-
+        company: document.getElementById("companyName").value.trim(),
+        productSpec: document.getElementById("productSpec").value.trim(),
         date: new Date().toLocaleString()
       };
 
@@ -456,8 +547,6 @@
 
       displayQuotes();
 
-      document.getElementById("customerName").value = "";
-      document.getElementById("productName").value = "";
     }
 
 
@@ -546,6 +635,7 @@
     <div><span class="label">产品名称 / Product</span><span class="value">${esc(product)}</span></div>
     <div><span class="label">报价日期 / Date</span><span class="value">${esc(date)}</span></div>
     <div><span class="label">报价币种 / Currency</span><span class="value">${esc(q.currency)}</span></div>
+    <div><span class="label">产品规格 / Specifications</span><span class="value">${esc(document.getElementById("productSpec").value || "-")}</span></div>
   </div>
 
   <table>
@@ -628,6 +718,7 @@
           (record.result ||
             ("FOB: " + (record.fob || "") +
              " | CIF: " + (record.cif || ""))) +
+          " | 公司: " + (record.company || "-") +
           " | 币种: " + (record.currency || "USD") +
           " | 汇率: " + (record.exchangeRate || 1) +
           " | 时间: " + (record.date || "");
@@ -662,8 +753,171 @@
       });
     }
 
-    // 页面打开时自动显示历史记录
-    window.addEventListener("DOMContentLoaded", displayQuotes);
+    // 客户和产品资料库：保存在当前浏览器，不上传到服务器
+    function readLibrary(key) {
+      try {
+        const data = JSON.parse(localStorage.getItem(key) || "[]");
+        return Array.isArray(data) ? data : [];
+      } catch (error) {
+        return [];
+      }
+    }
+
+    function writeLibrary(key, data) {
+      try {
+        localStorage.setItem(key, JSON.stringify(data));
+        return true;
+      } catch (error) {
+        alert("保存失败，请检查浏览器存储空间或隐私设置。");
+        return false;
+      }
+    }
+
+    function safeText(value) {
+      return String(value || "").replace(/[&<>"']/g, function(ch) {
+        return {"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[ch];
+      });
+    }
+
+    function saveCustomer() {
+      const customer = {
+        id: "c_" + Date.now() + "_" + Math.random().toString(16).slice(2),
+        name: document.getElementById("libCustomerName").value.trim(),
+        company: document.getElementById("libCustomerCompany").value.trim(),
+        country: document.getElementById("libCustomerCountry").value.trim(),
+        email: document.getElementById("libCustomerEmail").value.trim(),
+        phone: document.getElementById("libCustomerPhone").value.trim()
+      };
+      if (!customer.name) { alert("请至少填写客户名称。"); return; }
+      const customers = readLibrary("tradeCustomers");
+      const existing = customers.findIndex(x => x.name.toLowerCase() === customer.name.toLowerCase());
+      if (existing >= 0) {
+        if (!confirm("客户名称已存在，是否更新这条客户资料？")) return;
+        customer.id = customers[existing].id;
+        customers[existing] = customer;
+      } else {
+        customers.unshift(customer);
+      }
+      if (!writeLibrary("tradeCustomers", customers)) return;
+      ["libCustomerName", "libCustomerCompany", "libCustomerCountry", "libCustomerEmail", "libCustomerPhone"].forEach(id => document.getElementById(id).value = "");
+      renderLibraries();
+      alert("客户资料已保存。");
+    }
+
+    function saveProduct() {
+      const name = document.getElementById("libProductName").value.trim();
+      const spec = document.getElementById("libProductSpec").value.trim();
+      const costText = document.getElementById("libProductCost").value.trim();
+      if (!name) { alert("请填写产品名称。"); return; }
+      if (costText !== "" && (!Number.isFinite(Number(costText)) || Number(costText) < 0)) {
+        alert("产品成本必须是有效的非负数字。"); return;
+      }
+      const product = {
+        id: "p_" + Date.now() + "_" + Math.random().toString(16).slice(2),
+        name: name,
+        spec: spec,
+        cost: costText === "" ? "" : Number(costText)
+      };
+      const products = readLibrary("tradeProducts");
+      const existing = products.findIndex(x => x.name.toLowerCase() === name.toLowerCase());
+      if (existing >= 0) {
+        if (!confirm("产品名称已存在，是否更新这条产品资料？")) return;
+        product.id = products[existing].id;
+        products[existing] = product;
+      } else {
+        products.unshift(product);
+      }
+      if (!writeLibrary("tradeProducts", products)) return;
+      ["libProductName", "libProductSpec", "libProductCost"].forEach(id => document.getElementById(id).value = "");
+      renderLibraries();
+      alert("产品资料已保存。");
+    }
+
+    function loadSelectedCustomer() {
+      const id = document.getElementById("customerSelect").value;
+      const customer = readLibrary("tradeCustomers").find(x => x.id === id);
+      if (!customer) return;
+      document.getElementById("customerName").value = customer.name || "";
+      document.getElementById("companyName").value = customer.company || "";
+    }
+
+    function loadSelectedProduct() {
+      const id = document.getElementById("productSelect").value;
+      const product = readLibrary("tradeProducts").find(x => x.id === id);
+      if (!product) return;
+      document.getElementById("productName").value = product.name || "";
+      document.getElementById("productSpec").value = product.spec || "";
+      if (product.cost !== "" && product.cost !== null && product.cost !== undefined) {
+        document.getElementById("cost").value = product.cost;
+      }
+    }
+
+    function removeLibraryItem(key, id, label) {
+      if (!confirm("确定删除这条" + label + "资料吗？历史报价记录不会被删除。")) return;
+      const updated = readLibrary(key).filter(x => x.id !== id);
+      if (writeLibrary(key, updated)) renderLibraries();
+    }
+
+    function renderLibraries() {
+      const customers = readLibrary("tradeCustomers");
+      const products = readLibrary("tradeProducts");
+      const customerSelect = document.getElementById("customerSelect");
+      const productSelect = document.getElementById("productSelect");
+      if (customerSelect) {
+        const selected = customerSelect.value;
+        customerSelect.innerHTML = '<option value="">-- 选择客户，自动填写资料 --</option>';
+        customers.forEach(c => {
+          const option = document.createElement("option");
+          option.value = c.id;
+          option.textContent = c.name + (c.company ? "（" + c.company + "）" : "");
+          customerSelect.appendChild(option);
+        });
+        customerSelect.value = customers.some(c => c.id === selected) ? selected : "";
+      }
+      if (productSelect) {
+        const selected = productSelect.value;
+        productSelect.innerHTML = '<option value="">-- 选择产品，自动填写资料 --</option>';
+        products.forEach(p => {
+          const option = document.createElement("option");
+          option.value = p.id;
+          option.textContent = p.name;
+          productSelect.appendChild(option);
+        });
+        productSelect.value = products.some(p => p.id === selected) ? selected : "";
+      }
+      const customerList = document.getElementById("customerLibraryList");
+      customerList.innerHTML = customers.length ? "" : '<p class="hint">暂时没有客户资料。</p>';
+      customers.forEach(c => {
+        const item = document.createElement("div"); item.className = "library-item";
+        const info = document.createElement("div");
+        info.innerHTML = "<strong>" + safeText(c.name) + "</strong>" +
+          "<br>公司：" + safeText(c.company || "-") +
+          "<br>国家：" + safeText(c.country || "-") +
+          "<br>邮箱：" + safeText(c.email || "-") +
+          "<br>电话：" + safeText(c.phone || "-");
+        const del = document.createElement("button"); del.className = "delete-button small-button";
+        del.textContent = "删除客户"; del.onclick = () => removeLibraryItem("tradeCustomers", c.id, "客户");
+        item.appendChild(info); item.appendChild(del); customerList.appendChild(item);
+      });
+      const productList = document.getElementById("productLibraryList");
+      productList.innerHTML = products.length ? "" : '<p class="hint">暂时没有产品资料。</p>';
+      products.forEach(p => {
+        const item = document.createElement("div"); item.className = "library-item";
+        const info = document.createElement("div");
+        info.innerHTML = "<strong>" + safeText(p.name) + "</strong>" +
+          "<br>规格：" + safeText(p.spec || "-") +
+          "<br>成本（USD）：" + safeText(p.cost === "" ? "未填写" : p.cost);
+        const del = document.createElement("button"); del.className = "delete-button small-button";
+        del.textContent = "删除产品"; del.onclick = () => removeLibraryItem("tradeProducts", p.id, "产品");
+        item.appendChild(info); item.appendChild(del); productList.appendChild(item);
+      });
+    }
+
+    // 页面打开时自动显示历史记录和客户/产品资料
+    window.addEventListener("DOMContentLoaded", function() {
+      displayQuotes();
+      renderLibraries();
+    });
 
   </script>
 
