@@ -96,6 +96,10 @@
       line-height: 1.7;
     }
 
+    .history-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .history-actions button { margin: 6px 6px 0 0; }
+    .status-select { max-width: 220px; }
+
     .hint {
       color: #666;
       font-size: 13px;
@@ -262,8 +266,10 @@
       提示：请先计算 FOB / CIF 报价，再保存报价记录。
     </p>
 
-    <h3>历史报价</h3>
-
+    <h3>报价管理中心 / Quotation Management</h3>
+    <label>搜索报价（编号、客户或产品）/ Search</label>
+    <input id="quoteSearch" type="search" placeholder="输入报价编号、客户名称或产品名称" oninput="displayQuotes()">
+    <p class="hint">可以修改历史报价、复制报价、更新报价状态，也可以按编号/客户/产品搜索。</p>
     <div id="quoteHistoryList">暂无报价记录</div>
 
   </div>
@@ -476,77 +482,111 @@
           localStorage.getItem("tradeQuotes") || "[]"
         );
 
-        return Array.isArray(records) ? records : [];
+        if (!Array.isArray(records)) return [];
+        let changed = false;
+        records.forEach((record, index) => {
+          if (!record.id) { record.id = "legacy-" + Date.now() + "-" + index; changed = true; }
+          if (!record.quoteNo) { record.quoteNo = "QT-LEGACY-" + String(index + 1).padStart(3, "0"); changed = true; }
+          if (!record.status) { record.status = "待发送"; changed = true; }
+        });
+        if (changed) localStorage.setItem("tradeQuotes", JSON.stringify(records));
+        return records;
 
       } catch (error) {
         return [];
       }
     }
 
-    // 四、保存报价
+    // 自动生成报价编号，例如 QT-20261218-001
+    function makeQuoteNumber(records) {
+      const now = new Date();
+      const datePart = [now.getFullYear(), String(now.getMonth()+1).padStart(2,"0"), String(now.getDate()).padStart(2,"0")].join("");
+      const prefix = "QT-" + datePart + "-";
+      const todayNumbers = records.map(r => r.quoteNo || "").filter(n => n.startsWith(prefix));
+      const next = todayNumbers.reduce((max, n) => Math.max(max, Number(n.slice(prefix.length)) || 0), 0) + 1;
+      return prefix + String(next).padStart(3, "0");
+    }
+
+    let editingQuoteId = null;
+
+    // 四、保存或更新报价
     function saveQuote() {
-
-      const customer = document
-        .getElementById("customerName")
-        .value.trim();
-
-      const product = document
-        .getElementById("productName")
-        .value.trim();
-
-      if (!customer || !product) {
-        alert("请填写客户名称和产品名称！");
-        return;
-      }
-
-      const resultElement =
-        document.getElementById("quoteResult");
-
-      const result = resultElement.textContent.trim();
-
-      // 检查是否已经成功计算报价
-      if (
-        !result ||
-        result.startsWith("请输入")
-      ) {
-        alert("请先计算有效的 FOB / CIF 报价！");
-        return;
-      }
-
-      const record = {
-        customer: customer,
-        product: product,
-        result: result,
-
-        // 保存币种和汇率
-        currency: document.getElementById("currency").value,
-        exchangeRate: Number(
-          document.getElementById("exchangeRate").value
-        ),
-        company: document.getElementById("companyName").value.trim(),
-        productSpec: document.getElementById("productSpec").value.trim(),
-        date: new Date().toLocaleString()
-      };
+      const customer = document.getElementById("customerName").value.trim();
+      const product = document.getElementById("productName").value.trim();
+      if (!customer || !product) { alert("请填写客户名称和产品名称！"); return; }
+      if (!latestQuoteData) { alert("请先重新计算有效的 FOB / CIF 报价！"); return; }
 
       const records = getQuoteRecords();
+      const existing = editingQuoteId ? records.find(r => r.id === editingQuoteId) : null;
+      const record = {
+        id: existing ? existing.id : ("q-" + Date.now() + "-" + Math.random().toString(36).slice(2,8)),
+        quoteNo: existing ? (existing.quoteNo || makeQuoteNumber(records)) : makeQuoteNumber(records),
+        status: existing ? (existing.status || "待发送") : "待发送",
+        customer,
+        product,
+        result: document.getElementById("quoteResult").textContent.trim(),
+        currency: document.getElementById("currency").value,
+        exchangeRate: Number(document.getElementById("exchangeRate").value),
+        company: document.getElementById("companyName").value.trim(),
+        productSpec: document.getElementById("productSpec").value.trim(),
+        date: existing ? (existing.date || new Date().toLocaleString()) : new Date().toLocaleString(),
+        updatedAt: new Date().toLocaleString(),
+        formValues: Object.fromEntries(["cost","local","profit","freight","insurance","currency","exchangeRate"].map(id => [id, document.getElementById(id).value])),
+        quoteData: latestQuoteData
+      };
 
-      records.unshift(record);
+      const index = records.findIndex(r => r.id === record.id);
+      if (index >= 0) records[index] = record; else records.unshift(record);
+      try { localStorage.setItem("tradeQuotes", JSON.stringify(records)); }
+      catch (error) { alert("保存失败，可能是浏览器存储空间不足或不可用。"); return; }
 
-      try {
-        localStorage.setItem(
-          "tradeQuotes",
-          JSON.stringify(records)
-        );
-
-      } catch (error) {
-        alert("保存失败，可能是浏览器存储空间不足或不可用。");
-        return;
-      }
-
-      alert("报价保存成功！");
-
+      editingQuoteId = null;
+      alert(existing ? "报价修改已保存！" : "报价保存成功！报价编号：" + record.quoteNo);
       displayQuotes();
+    }
 
+    function setQuoteStatus(id, status) {
+      const records = getQuoteRecords();
+      const record = records.find(r => r.id === id);
+      if (!record) return;
+      record.status = status;
+      record.updatedAt = new Date().toLocaleString();
+      localStorage.setItem("tradeQuotes", JSON.stringify(records));
+      displayQuotes();
+    }
+
+    // 载入历史报价以便编辑；复制报价则载入后作为新报价保存
+    function loadQuoteForEdit(id, duplicate) {
+      const record = getQuoteRecords().find(r => r.id === id);
+      if (!record) { alert("找不到这条报价记录。"); return; }
+      document.getElementById("customerName").value = record.customer || "";
+      document.getElementById("companyName").value = record.company || "";
+      document.getElementById("productName").value = record.product || "";
+      document.getElementById("productSpec").value = record.productSpec || "";
+      if (record.formValues) {
+        Object.entries(record.formValues).forEach(([id, value]) => {
+          const field = document.getElementById(id);
+          if (field) field.value = value;
+        });
+      } else if (record.quoteData) {
+        ["cost","local","profit","freight","insurance"].forEach(id => {
+          if (record.quoteData[id] !== undefined) document.getElementById(id).value = record.quoteData[id];
+        });
+        if (record.currency) document.getElementById("currency").value = record.currency;
+        if (record.exchangeRate) document.getElementById("exchangeRate").value = record.exchangeRate;
+      }
+      editingQuoteId = duplicate ? null : id;
+      quote();
+      document.getElementById("quote-history").scrollIntoView({behavior:"smooth", block:"start"});
+      alert(duplicate ? "已复制报价内容。修改后点击保存，将生成一条新的报价记录。" : "已载入报价。修改内容后点击“保存当前报价”，即可更新原记录。");
+    }
+
+    function deleteQuote(id) {
+      if (!confirm("确定要删除这条报价记录吗？")) return;
+      const records = getQuoteRecords().filter(r => r.id !== id);
+      localStorage.setItem("tradeQuotes", JSON.stringify(records));
+      if (editingQuoteId === id) editingQuoteId = null;
+      displayQuotes();
     }
 
 
@@ -681,77 +721,37 @@
       printWindow.document.close();
     }
 
-    // 显示历史报价
+    // 显示报价管理中心
     function displayQuotes() {
-
       const records = getQuoteRecords();
-
-      const container =
-        document.getElementById("quoteHistoryList");
-
+      const container = document.getElementById("quoteHistoryList");
       if (!container) return;
-
       container.innerHTML = "";
+      const keyword = (document.getElementById("quoteSearch")?.value || "").trim().toLowerCase();
+      const filtered = records.filter(r => [r.quoteNo, r.customer, r.product].some(v => String(v || "").toLowerCase().includes(keyword)));
+      if (!filtered.length) { container.textContent = records.length ? "没有找到匹配的报价记录。" : "暂无报价记录"; return; }
 
-      if (records.length === 0) {
-        container.textContent = "暂无报价记录";
-        return;
-      }
-
-      records.forEach(function(record, index) {
-
-        const item = document.createElement("div");
-        item.className = "history-item";
-
-        const title = document.createElement("div");
-        title.className = "history-title";
-
-        title.textContent =
-          (record.customer || "未填写客户") +
-          " - " +
-          (record.product || "未填写产品");
-
-        const details = document.createElement("p");
-        details.className = "history-details";
-
-        details.textContent =
-          (record.result ||
-            ("FOB: " + (record.fob || "") +
-             " | CIF: " + (record.cif || ""))) +
-          " | 公司: " + (record.company || "-") +
-          " | 币种: " + (record.currency || "USD") +
-          " | 汇率: " + (record.exchangeRate || 1) +
-          " | 时间: " + (record.date || "");
-
-        const deleteButton = document.createElement("button");
-        deleteButton.className = "delete-button";
-        deleteButton.textContent = "删除";
-
-        deleteButton.onclick = function() {
-
-          if (!confirm("确定要删除这条报价记录吗？")) {
-            return;
-          }
-
-          const updatedRecords = getQuoteRecords();
-
-          updatedRecords.splice(index, 1);
-
-          localStorage.setItem(
-            "tradeQuotes",
-            JSON.stringify(updatedRecords)
-          );
-
-          displayQuotes();
-        };
-
-        item.appendChild(title);
-        item.appendChild(details);
-        item.appendChild(deleteButton);
-
+      filtered.forEach(record => {
+        const item = document.createElement("div"); item.className = "history-item";
+        const title = document.createElement("div"); title.className = "history-title";
+        title.textContent = (record.quoteNo || "旧报价") + " | " + (record.customer || "未填写客户") + " - " + (record.product || "未填写产品");
+        const details = document.createElement("p"); details.className = "history-details";
+        details.textContent = (record.result || "") + " | 公司: " + (record.company || "-") + " | 币种: " + (record.currency || "USD") + " | 汇率: " + (record.exchangeRate || 1) + " | 创建: " + (record.date || "");
+        const statusLabel = document.createElement("label"); statusLabel.textContent = "报价状态 / Status";
+        const status = document.createElement("select"); status.className = "status-select";
+        ["待发送","已发送","客户已确认","已成交","已取消"].forEach(value => { const option = document.createElement("option"); option.value = value; option.textContent = value; status.appendChild(option); });
+        status.value = ["待发送","已发送","客户已确认","已成交","已取消"].includes(record.status) ? record.status : "待发送";
+        status.onchange = () => setQuoteStatus(record.id, status.value);
+        const actions = document.createElement("div"); actions.className = "history-actions";
+        const edit = document.createElement("button"); edit.className = "small-button"; edit.textContent = "编辑报价"; edit.onclick = () => loadQuoteForEdit(record.id, false);
+        const duplicate = document.createElement("button"); duplicate.className = "secondary-button small-button"; duplicate.textContent = "复制报价"; duplicate.onclick = () => loadQuoteForEdit(record.id, true);
+        const del = document.createElement("button"); del.className = "delete-button small-button"; del.textContent = "删除"; del.onclick = () => deleteQuote(record.id);
+        actions.append(edit, duplicate, del);
+        item.append(title, details, statusLabel, status, actions);
         container.appendChild(item);
       });
     }
+
 
     // 客户和产品资料库：保存在当前浏览器，不上传到服务器
     function readLibrary(key) {
