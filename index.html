@@ -206,6 +206,97 @@
       document.getElementById('cbmResult').innerText =
         `总计体积: ${cbm.toFixed(4)} CBM`;
     }
+  
+function saveQuote() {
+  const customer = document.getElementById("customerName").value.trim();
+  const product = document.getElementById("productName").value.trim();
+
+  if (!customer || !product) {
+    alert("请填写客户名称和产品名称！");
+    return;
+  }
+
+  const fob = document.getElementById("fobResult");
+  const cif = document.getElementById("cifResult");
+
+  if (!fob || !cif) {
+    alert("找不到报价结果，请检查原计算器的结果区域。");
+    return;
+  }
+
+  const record = {
+    customer: customer,
+    product: product,
+    fob: fob.textContent,
+    cif: cif.textContent,
+    date: new Date().toLocaleString()
+  };
+
+  const records = JSON.parse(localStorage.getItem("tradeQuotes") || "[]");
+  records.unshift(record);
+
+  localStorage.setItem("tradeQuotes", JSON.stringify(records));
+
+  alert("报价保存成功！");
+  displayQuotes();
+}
+
+function displayQuotes() {
+  const records = JSON.parse(localStorage.getItem("tradeQuotes") || "[]");
+  const container = document.getElementById("quoteHistoryList");
+
+  if (!records.length) {
+    container.textContent = "暂无报价记录";
+    return;
+  }
+
+  container.innerHTML = "";
+
+  records.forEach(function(record, index) {
+    const item = document.createElement("div");
+    item.style.padding = "12px";
+    item.style.borderBottom = "1px solid #ddd";
+
+    const title = document.createElement("strong");
+    title.textContent = record.customer + " - " + record.product;
+
+    const details = document.createElement("p");
+    details.textContent =
+      "FOB: " + record.fob +
+      " | CIF: " + record.cif +
+      " | 时间: " + record.date;
+
+    const deleteButton = document.createElement("button");
+    deleteButton.textContent = "删除";
+    deleteButton.onclick = function() {
+      const updated = JSON.parse(localStorage.getItem("tradeQuotes") || "[]");
+      updated.splice(index, 1);
+      localStorage.setItem("tradeQuotes", JSON.stringify(updated));
+      displayQuotes();
+    };
+
+    item.appendChild(title);
+    item.appendChild(details);
+    item.appendChild(deleteButton);
+    container.appendChild(item);
+  });
+}
+
+window.addEventListener("DOMContentLoaded", displayQuotes);
+
   </script>
+
+<section id="quote-history" style="margin:30px auto;max-width:900px;padding:20px;border:1px solid #ddd;border-radius:12px;">
+  <h2>报价记录管理</h2>
+
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:15px;">
+    <input id="customerName" placeholder="客户名称" />
+    <input id="productName" placeholder="产品名称" />
+    <button onclick="saveQuote()">保存当前报价</button>
+  </div>
+
+  <h3>历史报价</h3>
+  <div id="quoteHistoryList">暂无报价记录</div>
+</section>
 </body>
 </html>
