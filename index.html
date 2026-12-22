@@ -144,6 +144,18 @@
     .customer-filters { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; margin: 12px 0; }
     @media (max-width: 560px) { .customer-filters { grid-template-columns: 1fr; } }
 
+    .reminder-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(135px,1fr)); gap:10px; margin:14px 0; }
+    .reminder-stat { background:#eef4ff; border-radius:8px; padding:12px; text-align:center; }
+    .reminder-stat strong { display:block; color:#174ea6; font-size:23px; margin-bottom:4px; }
+    .reminder-group { margin:16px 0; }
+    .reminder-group h3 { margin-bottom:8px; color:#243247; }
+    .reminder-item { border:1px solid #e0e5ed; border-left:4px solid #174ea6; border-radius:8px; padding:12px; margin:8px 0; overflow-wrap:anywhere; }
+    .reminder-item.overdue { border-left-color:#c0392b; }
+    .reminder-item.today { border-left-color:#d68910; }
+    .reminder-item p { margin:5px 0; line-height:1.6; }
+    .reminder-actions { display:flex; flex-wrap:wrap; gap:6px; }
+    .reminder-actions button { margin:6px 6px 0 0; }
+
   </style>
 </head>
 
@@ -360,6 +372,14 @@
   <div class="card">
     <h2>六、客户跟进管理 / Customer Follow-up</h2>
     <p class="hint">记录每次联系客户的情况，并安排下一次跟进。跟进记录保存在当前浏览器中，也会包含在数据备份里。</p>
+
+    <div class="library-item" id="followupReminderCenter">
+      <h3>📌 客户跟进提醒中心 / Follow-up Reminder Center</h3>
+      <p class="hint">根据每条跟进记录中的“下次跟进日期”自动整理。已成交和暂时搁置的记录不计入待办提醒。</p>
+      <div class="reminder-stats" id="followupReminderStats"></div>
+      <div id="followupReminderLists"></div>
+    </div>
+
     <label>选择客户 / Customer</label>
     <select id="followupCustomer">
       <option value="">-- 请先从客户资料库选择客户 --</option>
@@ -1177,7 +1197,65 @@
       }
     }
 
+    function renderFollowupDashboard() {
+      const stats = document.getElementById("followupReminderStats");
+      const lists = document.getElementById("followupReminderLists");
+      if (!stats || !lists) return;
+
+      const todayDate = new Date();
+      const today = new Date(todayDate.getTime() - todayDate.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+      const sevenDaysDate = new Date(todayDate);
+      sevenDaysDate.setDate(sevenDaysDate.getDate() + 7);
+      const sevenDays = new Date(sevenDaysDate.getTime() - sevenDaysDate.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+      const active = readFollowups().filter(r => r.nextDate && !["已成交", "暂时搁置"].includes(r.status));
+      const overdue = active.filter(r => r.nextDate < today).sort((a,b) => a.nextDate.localeCompare(b.nextDate));
+      const dueToday = active.filter(r => r.nextDate === today);
+      const upcoming = active.filter(r => r.nextDate > today && r.nextDate <= sevenDays).sort((a,b) => a.nextDate.localeCompare(b.nextDate));
+
+      stats.innerHTML = [
+        ["逾期未跟进", overdue.length],
+        ["今日待跟进", dueToday.length],
+        ["未来7天计划", upcoming.length],
+        ["全部待办", overdue.length + dueToday.length + upcoming.length]
+      ].map(([label, count]) => '<div class="reminder-stat"><strong>' + count + '</strong>' + label + '</div>').join("");
+
+      function renderGroup(title, records, className, emptyText) {
+        let html = '<div class="reminder-group"><h3>' + title + '（' + records.length + '）</h3>';
+        if (!records.length) return html + '<p class="hint">' + emptyText + '</p></div>';
+        records.forEach(r => {
+          const customer = readLibrary("tradeCustomers").find(c => c.id === r.customerId);
+          html += '<div class="reminder-item ' + className + '">' +
+            '<p><strong>' + safeText(r.customerName || (customer && customer.name) || "客户") + '</strong>' +
+            (r.company ? ' · ' + safeText(r.company) : '') + '</p>' +
+            '<p>下次跟进：' + safeText(r.nextDate) + '　|　状态：' + safeText(r.status || "-") + '</p>' +
+            '<p>沟通方式：' + safeText(r.method || "-") + '　|　联系日期：' + safeText(r.contactDate || "-") + '</p>' +
+            '<p>沟通内容：' + safeText(r.notes || "-").replace(/\n/g, "<br>") + '</p>' +
+            '<div class="reminder-actions"><button class="secondary-button small-button" data-id="' + safeText(r.id) + '" onclick="editFollowup(this.dataset.id)">编辑跟进</button>' +
+            '<button class="small-button" data-id="' + safeText(r.customerId || "") + '" onclick="viewReminderCustomer(this.dataset.id)">查看客户</button></div>' +
+            '</div>';
+        });
+        return html + '</div>';
+      }
+
+      lists.innerHTML = renderGroup("逾期未跟进", overdue, "overdue", "目前没有逾期的跟进任务。") +
+        renderGroup("今日待跟进", dueToday, "today", "今天没有需要跟进的客户。") +
+        renderGroup("未来7天跟进计划", upcoming, "", "未来7天暂无安排。");
+    }
+
+    function viewReminderCustomer(customerId) {
+      const customer = readLibrary("tradeCustomers").find(c => c.id === customerId);
+      if (!customer) { alert("未找到对应客户，可能该客户资料已被删除。"); return; }
+      const search = document.getElementById("customerSearch");
+      if (search) {
+        search.value = customer.name || "";
+        renderCustomerList();
+      }
+      const customerCard = document.getElementById("customerLibraryList");
+      if (customerCard) customerCard.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
     function renderFollowups() {
+      renderFollowupDashboard();
       const customers = readLibrary("tradeCustomers");
       const select = document.getElementById("followupCustomer");
       if (!select) return;
