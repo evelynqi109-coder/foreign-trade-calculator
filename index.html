@@ -316,6 +316,19 @@
     <div id="productLibraryList"></div>
   </div>
 
+
+  <!-- 七、数据备份与恢复 -->
+  <div class="card">
+    <h2>七、数据备份与恢复 / Data Backup & Restore</h2>
+    <p class="hint">客户资料、产品资料和报价记录目前保存在当前浏览器中。建议定期导出备份，并妥善保存 JSON 文件。</p>
+    <button onclick="exportAllData()">导出全部数据备份 / Export Backup</button>
+    <label for="backupFile">选择备份文件 / Select Backup File</label>
+    <input id="backupFile" type="file" accept=".json,application/json">
+    <button class="secondary-button" onclick="importAllData()">导入并恢复数据 / Restore Backup</button>
+    <p class="hint">导入会用备份文件中的数据替换当前浏览器中的客户、产品和报价记录。导入前请确认已经导出当前数据备份。</p>
+    <p id="backupResult" class="result" aria-live="polite"></p>
+  </div>
+
   <script>
 
     // 读取输入框中的数字
@@ -912,6 +925,148 @@
         item.appendChild(info); item.appendChild(del); productList.appendChild(item);
       });
     }
+
+
+    // 七、完整数据备份与恢复
+    const BACKUP_KEYS = {
+      quotes: "tradeQuotes",
+      customers: "tradeCustomers",
+      products: "tradeProducts"
+    };
+
+    function exportAllData() {
+      try {
+        const backup = {
+          app: "外贸综合计算器",
+          formatVersion: 1,
+          exportedAt: new Date().toISOString(),
+          data: {
+            quotes: JSON.parse(localStorage.getItem(BACKUP_KEYS.quotes) || "[]"),
+            customers: JSON.parse(localStorage.getItem(BACKUP_KEYS.customers) || "[]"),
+            products: JSON.parse(localStorage.getItem(BACKUP_KEYS.products) || "[]")
+          }
+        };
+
+        const blob = new Blob(
+          [JSON.stringify(backup, null, 2)],
+          { type: "application/json;charset=utf-8" }
+        );
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        const date = new Date();
+        const datePart = [
+          date.getFullYear(),
+          String(date.getMonth() + 1).padStart(2, "0"),
+          String(date.getDate()).padStart(2, "0")
+        ].join("");
+        link.href = url;
+        link.download = "外贸计算器数据备份-" + datePart + ".json";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+
+        const counts = backup.data;
+        document.getElementById("backupResult").textContent =
+          "备份已导出：报价 " + counts.quotes.length +
+          " 条，客户 " + counts.customers.length +
+          " 条，产品 " + counts.products.length + " 条。";
+      } catch (error) {
+        alert("导出失败：浏览器中的数据可能已损坏或无法读取。");
+        document.getElementById("backupResult").textContent = "导出失败，请检查浏览器存储数据。";
+      }
+    }
+
+    function importAllData() {
+      const fileInput = document.getElementById("backupFile");
+      const file = fileInput.files && fileInput.files[0];
+      const result = document.getElementById("backupResult");
+
+      if (!file) {
+        alert("请先选择之前导出的 JSON 备份文件。");
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = function() {
+        let backup;
+        try {
+          backup = JSON.parse(String(reader.result || ""));
+        } catch (error) {
+          alert("文件不是有效的 JSON，无法恢复。");
+          return;
+        }
+
+        const data = backup && backup.data;
+        const validArray = value =>
+          Array.isArray(value) && value.every(item =>
+            item !== null && typeof item === "object" && !Array.isArray(item)
+          );
+
+        if (
+          !backup ||
+          backup.app !== "外贸综合计算器" ||
+          backup.formatVersion !== 1 ||
+          !data ||
+          !validArray(data.quotes) ||
+          !validArray(data.customers) ||
+          !validArray(data.products)
+        ) {
+          alert("备份文件格式不正确，或缺少报价、客户、产品数据。当前数据没有更改。");
+          return;
+        }
+
+        const summary =
+          "备份文件内容：\n" +
+          "报价记录：" + data.quotes.length + " 条\n" +
+          "客户资料：" + data.customers.length + " 条\n" +
+          "产品资料：" + data.products.length + " 条\n\n" +
+          "注意：恢复后，当前浏览器中的这三类数据将被备份文件替换。\n" +
+          "建议先点击“导出全部数据备份”保存当前数据。\n\n" +
+          "确定继续恢复吗？";
+
+        if (!confirm(summary)) return;
+
+        const keys = [
+          [BACKUP_KEYS.quotes, data.quotes],
+          [BACKUP_KEYS.customers, data.customers],
+          [BACKUP_KEYS.products, data.products]
+        ];
+        const previous = keys.map(([key]) => [key, localStorage.getItem(key)]);
+
+        try {
+          keys.forEach(([key, value]) => {
+            localStorage.setItem(key, JSON.stringify(value));
+          });
+        } catch (error) {
+          // 若写入中途失败，尽量恢复导入前的本地数据
+          previous.forEach(([key, value]) => {
+            try {
+              if (value === null) localStorage.removeItem(key);
+              else localStorage.setItem(key, value);
+            } catch (rollbackError) {}
+          });
+          alert("恢复失败，可能是浏览器存储空间不足。系统已尝试保留导入前的数据。");
+          return;
+        }
+
+        editingQuoteId = null;
+        displayQuotes();
+        renderLibraries();
+        fileInput.value = "";
+        result.textContent =
+          "恢复成功：报价 " + data.quotes.length +
+          " 条，客户 " + data.customers.length +
+          " 条，产品 " + data.products.length + " 条。";
+        alert("数据恢复成功！");
+      };
+
+      reader.onerror = function() {
+        alert("读取备份文件失败，请重新选择文件。");
+      };
+      reader.readAsText(file, "UTF-8");
+    }
+
 
     // 页面打开时自动显示历史记录和客户/产品资料
     window.addEventListener("DOMContentLoaded", function() {
