@@ -404,6 +404,11 @@
         <option value="">全部状态</option><option>新客户</option><option>跟进中</option><option>已报价</option><option>已成交</option><option>已流失</option>
       </select>
     </div>
+    <div class="customer-export-actions">
+      <button type="button" onclick="exportCustomerExcel(true)">导出当前筛选客户（Excel）</button>
+      <button type="button" class="secondary-button" onclick="exportCustomerExcel(false)">导出全部客户（Excel）</button>
+      <p class="hint">导出为 UTF-8 CSV 文件，可直接使用 Microsoft Excel 或 WPS 打开。</p>
+    </div>
     <div id="customerLibraryList"></div>
   </div>
 
@@ -1120,6 +1125,74 @@
         item.append(info, edit, del);
         customerList.appendChild(item);
       });
+    }
+
+    // 客户资料导出：生成带 UTF-8 BOM 的 CSV，Excel/WPS 可直接打开中文内容
+    function exportCustomerExcel(onlyFiltered) {
+      try {
+        const customers = readLibrary("tradeCustomers");
+        let rows = customers;
+        if (onlyFiltered) {
+          const keyword = (document.getElementById("customerSearch")?.value || "").trim().toLowerCase();
+          const level = document.getElementById("customerLevelFilter")?.value || "";
+          const status = document.getElementById("customerStatusFilter")?.value || "";
+          rows = customers.filter(c => {
+            const matchesText = [c.name, c.company, c.country, c.email, c.phone, c.notes, c.source]
+              .some(v => String(v || "").toLowerCase().includes(keyword));
+            return matchesText && (!level || (c.level || "B") === level) &&
+              (!status || (c.status || "新客户") === status);
+          });
+        }
+
+        if (!rows.length) {
+          alert(onlyFiltered ? "当前筛选条件下没有可导出的客户。" : "客户资料库中暂无客户资料。对现有数据没有任何更改。");
+          return;
+        }
+
+        const columns = [
+          ["客户名称", "name"], ["公司名称", "company"], ["国家或地区", "country"],
+          ["邮箱", "email"], ["电话", "phone"], ["客户等级", "level"],
+          ["客户状态", "status"], ["客户来源", "source"],
+          ["客户备注", "notes"], ["建档日期", "createdDate"]
+        ];
+        const csvCell = value => {
+          let text = String(value == null ? "" : value);
+          // 防止 Excel 将以公式符号开头的客户文本当作公式执行
+          if (/^[\s]*[=+@\-]/.test(text)) text = "'" + text;
+          return '"' + text.replace(/"/g, '""') + '"';
+        };
+        const csv = [columns.map(col => csvCell(col[0])).join(",")]
+          .concat(rows.map(customer => columns.map(col => csvCell(
+            col[1] === "level" ? (customer.level || "B") :
+            col[1] === "status" ? (customer.status || "新客户") : customer[col[1]]
+          )).join(","))).join("\r\n");
+        const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        const now = new Date();
+        const datePart = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"),
+          String(now.getDate()).padStart(2, "0")].join("");
+        link.href = url;
+        link.download = (onlyFiltered ? "客户筛选导出-" : "全部客户资料-") + datePart + ".csv";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        const message = "已导出 " + rows.length + " 条客户资料。可使用 Excel 或 WPS 打开。";
+        const stats = document.getElementById("customerStats");
+        if (stats) {
+          let notice = document.getElementById("customerExportResult");
+          if (!notice) {
+            notice = document.createElement("p");
+            notice.id = "customerExportResult";
+            notice.className = "hint";
+            stats.insertAdjacentElement("afterend", notice);
+          }
+          notice.textContent = message;
+        }
+      } catch (error) {
+        alert("客户资料导出失败，请检查浏览器下载权限后重试。");
+      }
     }
 
     function saveProduct() {
