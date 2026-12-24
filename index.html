@@ -156,6 +156,21 @@
     .reminder-actions { display:flex; flex-wrap:wrap; gap:6px; }
     .reminder-actions button { margin:6px 6px 0 0; }
 
+    .followup-calendar { margin-top:22px; padding-top:16px; border-top:1px solid #e0e5ed; }
+    .calendar-toolbar { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px; }
+    .calendar-toolbar button { margin:6px 0; }
+    .calendar-toolbar strong { min-width:120px; text-align:center; color:#174ea6; }
+    .calendar-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; margin-top:12px; }
+    .calendar-cell { min-height:58px; border:1px solid #e0e5ed; border-radius:7px; background:#fff; padding:6px 2px; text-align:center; color:#243247; font-size:13px; }
+    button.calendar-cell { cursor:pointer; margin:0; }
+    .calendar-cell.weekday { min-height:auto; border:0; background:#eef4ff; font-weight:bold; cursor:default; }
+    .calendar-cell.other-month { opacity:.35; }
+    .calendar-cell.selected { outline:2px solid #174ea6; background:#eef4ff; }
+    .calendar-cell.today { border-color:#d68910; }
+    .calendar-count { display:block; margin-top:4px; color:#174ea6; font-size:11px; }
+    .calendar-day-details { margin-top:12px; }
+    @media (max-width:480px) { .calendar-cell { min-height:48px; font-size:12px; } .calendar-count { font-size:10px; } }
+
   </style>
 </head>
 
@@ -378,6 +393,18 @@
       <p class="hint">根据每条跟进记录中的“下次跟进日期”自动整理。已成交和暂时搁置的记录不计入待办提醒。</p>
       <div class="reminder-stats" id="followupReminderStats"></div>
       <div id="followupReminderLists"></div>
+      <div class="followup-calendar" id="followupCalendar">
+        <h3>🗓️ 客户跟进日历 / Follow-up Calendar</h3>
+        <div class="calendar-toolbar">
+          <button type="button" class="secondary-button small-button" onclick="changeFollowupCalendarMonth(-1)">上个月</button>
+          <strong id="followupCalendarMonth"></strong>
+          <button type="button" class="secondary-button small-button" onclick="changeFollowupCalendarMonth(1)">下个月</button>
+          <button type="button" class="small-button" onclick="goToFollowupCalendarToday()">回到今天</button>
+        </div>
+        <div class="calendar-grid" id="followupCalendarGrid"></div>
+        <div class="calendar-day-details" id="followupCalendarDetails"></div>
+        <p class="hint">日历仅显示有下次跟进日期的待办记录；已成交和暂时搁置的记录不计入日历。</p>
+      </div>
     </div>
 
     <label>选择客户 / Customer</label>
@@ -1242,6 +1269,84 @@
         renderGroup("未来7天跟进计划", upcoming, "", "未来7天暂无安排。");
     }
 
+
+    // 客户跟进日历：按下次跟进日期查看待办
+    let followupCalendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    let selectedFollowupCalendarDate = localDateString(new Date());
+
+    function localDateString(date) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, "0");
+      const d = String(date.getDate()).padStart(2, "0");
+      return y + "-" + m + "-" + d;
+    }
+
+    function changeFollowupCalendarMonth(offset) {
+      followupCalendarMonth = new Date(followupCalendarMonth.getFullYear(), followupCalendarMonth.getMonth() + offset, 1);
+      renderFollowupCalendar();
+    }
+
+    function goToFollowupCalendarToday() {
+      const today = new Date();
+      followupCalendarMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+      selectedFollowupCalendarDate = localDateString(today);
+      renderFollowupCalendar();
+    }
+
+    function selectFollowupCalendarDate(date) {
+      selectedFollowupCalendarDate = date;
+      renderFollowupCalendar();
+    }
+
+    function renderFollowupCalendar() {
+      const monthLabel = document.getElementById("followupCalendarMonth");
+      const grid = document.getElementById("followupCalendarGrid");
+      const details = document.getElementById("followupCalendarDetails");
+      if (!monthLabel || !grid || !details) return;
+
+      const year = followupCalendarMonth.getFullYear();
+      const month = followupCalendarMonth.getMonth();
+      monthLabel.textContent = year + "年" + (month + 1) + "月";
+      const active = readFollowups().filter(r => r.nextDate && !["已成交", "暂时搁置"].includes(r.status));
+      const byDate = {};
+      active.forEach(r => { (byDate[r.nextDate] ||= []).push(r); });
+
+      const weekdays = ["日", "一", "二", "三", "四", "五", "六"];
+      let html = weekdays.map(day => '<div class="calendar-cell weekday">' + day + '</div>').join("");
+      const firstDay = new Date(year, month, 1);
+      const start = new Date(year, month, 1 - firstDay.getDay());
+      const today = localDateString(new Date());
+      for (let i = 0; i < 42; i++) {
+        const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+        const key = localDateString(date);
+        const count = (byDate[key] || []).length;
+        const classes = ["calendar-cell"];
+        if (date.getMonth() !== month) classes.push("other-month");
+        if (key === today) classes.push("today");
+        if (key === selectedFollowupCalendarDate) classes.push("selected");
+        html += '<button type="button" class="' + classes.join(" ") + '" onclick="selectFollowupCalendarDate(&quot;' + key + '&quot;)">' +
+          date.getDate() + (count ? '<span class="calendar-count">' + count + '项待办</span>' : '') + '</button>';
+      }
+      grid.innerHTML = html;
+
+      const dayRecords = (byDate[selectedFollowupCalendarDate] || []).slice().sort((a,b) =>
+        String(a.customerName || "").localeCompare(String(b.customerName || ""), "zh-CN")
+      );
+      let detailHtml = '<h4>' + selectedFollowupCalendarDate + ' · 待跟进 ' + dayRecords.length + ' 项</h4>';
+      if (!dayRecords.length) {
+        detailHtml += '<p class="hint">这一天没有安排待跟进任务。</p>';
+      } else {
+        dayRecords.forEach(r => {
+          detailHtml += '<div class="reminder-item"><p><strong>' + safeText(r.customerName || "客户") + '</strong>' +
+            (r.company ? ' · ' + safeText(r.company) : '') + '</p><p>状态：' + safeText(r.status || "-") +
+            '　|　方式：' + safeText(r.method || "-") + '</p><p>沟通内容：' + safeText(r.notes || "-").replace(/\n/g, "<br>") + '</p>' +
+            '<div class="reminder-actions"><button type="button" class="secondary-button small-button" data-id="' + safeText(r.id) + '" onclick="editFollowup(this.dataset.id)">编辑跟进</button>' +
+            '<button type="button" class="small-button" data-id="' + safeText(r.customerId || "") + '" onclick="viewReminderCustomer(this.dataset.id)">查看客户</button></div></div>';
+        });
+      }
+      details.innerHTML = detailHtml;
+    }
+
     function viewReminderCustomer(customerId) {
       const customer = readLibrary("tradeCustomers").find(c => c.id === customerId);
       if (!customer) { alert("未找到对应客户，可能该客户资料已被删除。"); return; }
@@ -1256,6 +1361,7 @@
 
     function renderFollowups() {
       renderFollowupDashboard();
+      renderFollowupCalendar();
       const customers = readLibrary("tradeCustomers");
       const select = document.getElementById("followupCustomer");
       if (!select) return;
