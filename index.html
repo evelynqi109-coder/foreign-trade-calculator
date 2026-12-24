@@ -437,6 +437,21 @@
       </div>
     </div>
 
+    <div class="library-item" id="followupExportAndStats">
+      <h3>📊 跟进记录统计与 Excel 导出</h3>
+      <div class="library-grid">
+        <div><label for="followupExportCustomer">按客户筛选</label><input id="followupExportCustomer" type="text" placeholder="输入客户名称或公司名称" oninput="renderFollowupAnalytics()"></div>
+        <div><label for="followupExportStatus">按跟进状态筛选</label><select id="followupExportStatus" onchange="renderFollowupAnalytics()"><option value="">全部状态</option><option>待联系</option><option>已联系</option><option>等待回复</option><option>已成交</option><option>暂时搁置</option></select></div>
+      </div>
+      <div class="reminder-stats" id="followupAnalyticsStats"></div>
+      <div class="customer-export-actions">
+        <button type="button" onclick="exportFollowupsExcel(true)">导出当前筛选跟进记录（Excel）</button>
+        <button type="button" class="secondary-button" onclick="exportFollowupsExcel(false)">导出全部跟进记录（Excel）</button>
+        <p class="hint">导出为带 UTF-8 BOM 的 CSV 文件，可使用 Excel 或 WPS 打开。</p>
+      </div>
+      <div id="followupCustomerStats"></div>
+    </div>
+
     <label>选择客户 / Customer</label>
     <select id="followupCustomer">
       <option value="">-- 请先从客户资料库选择客户 --</option>
@@ -1507,7 +1522,71 @@
       if (customerCard) customerCard.scrollIntoView({ behavior: "smooth", block: "center" });
     }
 
+    // 跟进记录统计与导出：只读取现有记录，不修改客户或跟进数据
+    function getFilteredFollowups() {
+      const keyword = (document.getElementById("followupExportCustomer")?.value || "").trim().toLowerCase();
+      const status = document.getElementById("followupExportStatus")?.value || "";
+      return readFollowups().filter(r => {
+        const matchesCustomer = [r.customerName, r.company].some(v => String(v || "").toLowerCase().includes(keyword));
+        return matchesCustomer && (!status || (r.status || "") === status);
+      }).sort((a, b) => String(b.contactDate || "").localeCompare(String(a.contactDate || "")));
+    }
+
+    function renderFollowupAnalytics() {
+      const all = readFollowups();
+      const rows = getFilteredFollowups();
+      const stats = document.getElementById("followupAnalyticsStats");
+      const customerStats = document.getElementById("followupCustomerStats");
+      if (!stats || !customerStats) return;
+      const uniqueCustomers = new Set(all.map(r => r.customerId || r.customerName).filter(Boolean)).size;
+      stats.textContent = "跟进记录总数：" + all.length + " 条　|　涉及客户：" + uniqueCustomers + " 位　|　当前筛选：" + rows.length + " 条";
+
+      const grouped = new Map();
+      rows.forEach(r => {
+        const key = r.customerId || r.customerName || "unknown";
+        if (!grouped.has(key)) grouped.set(key, { name: r.customerName || "未命名客户", company: r.company || "", count: 0, latest: "", statuses: {} });
+        const item = grouped.get(key);
+        item.count++;
+        if (String(r.contactDate || "") > item.latest) item.latest = r.contactDate;
+        const state = r.status || "未填写";
+        item.statuses[state] = (item.statuses[state] || 0) + 1;
+      });
+      const sorted = Array.from(grouped.values()).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "zh-CN"));
+      if (!sorted.length) { customerStats.innerHTML = '<p class="hint">暂无符合条件的跟进统计。</p>'; return; }
+      const table = document.createElement("table");
+      table.style.width = "100%"; table.style.borderCollapse = "collapse";
+      const headers = ["客户名称", "公司名称", "联系次数", "最近联系日期", "跟进状态分布"];
+      const thead = document.createElement("thead"), trh = document.createElement("tr");
+      headers.forEach(label => { const th = document.createElement("th"); th.textContent = label; th.style.textAlign = "left"; th.style.padding = "8px"; trh.appendChild(th); });
+      thead.appendChild(trh); table.appendChild(thead);
+      const tbody = document.createElement("tbody");
+      sorted.forEach(item => {
+        const tr = document.createElement("tr");
+        const values = [item.name, item.company || "-", String(item.count), item.latest || "-", Object.entries(item.statuses).map(([k,v]) => k + " " + v).join("；")];
+        values.forEach(value => { const td = document.createElement("td"); td.textContent = value; td.style.padding = "8px"; td.style.borderTop = "1px solid #ddd"; tr.appendChild(td); });
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody); customerStats.replaceChildren(table);
+    }
+
+    function exportFollowupsExcel(onlyFiltered) {
+      try {
+        const rows = onlyFiltered ? getFilteredFollowups() : readFollowups().sort((a,b) => String(b.contactDate || "").localeCompare(String(a.contactDate || "")));
+        if (!rows.length) { alert(onlyFiltered ? "当前筛选条件下没有可导出的跟进记录。" : "暂时没有跟进记录可导出。"); return; }
+        const columns = [["客户名称","customerName"],["公司名称","company"],["联系日期","contactDate"],["沟通方式","method"],["跟进状态","status"],["下次跟进日期","nextDate"],["沟通内容","notes"]];
+        const cell = value => { let v = String(value == null ? "" : value); if (/^[\s]*[=+@\-]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+        const csv = [columns.map(c => cell(c[0])).join(",")].concat(rows.map(r => columns.map(c => cell(r[c[1]])).join(","))).join("\r\n");
+        const blob = new Blob(["\uFEFF", csv], {type:"text/csv;charset=utf-8;"});
+        const url = URL.createObjectURL(blob), link = document.createElement("a"), now = new Date();
+        const datePart = [now.getFullYear(), String(now.getMonth()+1).padStart(2,"0"), String(now.getDate()).padStart(2,"0")].join("");
+        link.href = url; link.download = (onlyFiltered ? "筛选客户跟进记录-" : "全部客户跟进记录-") + datePart + ".csv";
+        document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+        alert("已导出 " + rows.length + " 条客户跟进记录。");
+      } catch (error) { alert("跟进记录导出失败，请检查浏览器下载权限后重试。"); }
+    }
+
     function renderFollowups() {
+      renderFollowupAnalytics();
       renderFollowupDashboard();
       renderFollowupCalendar();
       const customers = readLibrary("tradeCustomers");
