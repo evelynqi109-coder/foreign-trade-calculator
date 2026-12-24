@@ -415,6 +415,20 @@
         </div>
         <p id="salesProfitNote" class="hint"></p>
       </div>
+      <div class="business-dashboard" id="annualSalesPerformance" style="margin-top:18px">
+        <h3>📅 年度销售业绩分析 / Annual Sales Performance</h3>
+        <p class="hint">按报价日期、客户建档日期和跟进联系日期汇总全年数据。销售额及利润仅统计当前状态为“已成交”的报价；利润为报价估算值。</p>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 14px">
+          <label for="annualPerformanceYear" style="margin:0">查看年度 / Year</label>
+          <select id="annualPerformanceYear" onchange="renderAnnualSalesPerformance()" style="max-width:150px"></select>
+        </div>
+        <div id="annualPerformanceMetrics" class="customer-stats"></div>
+        <h4 class="dashboard-section-title">全年每月销售额趋势（USD）</h4>
+        <div id="annualSalesTrend"></div>
+        <h4 class="dashboard-section-title" style="margin-top:16px">年度月度业绩明细</h4>
+        <div id="annualPerformanceTable"></div>
+        <p id="annualPerformanceNote" class="hint"></p>
+      </div>
       <p id="customerDashboardNote" class="hint"></p>
     </div>
     <div class="customer-filters">
@@ -1162,6 +1176,7 @@
 
       renderCustomerConversionAnalysis(list);
       renderCustomerSalesProfitAnalysis(list);
+      renderAnnualSalesPerformance();
 
       if (note) {
         const missing = list.length - datedCount;
@@ -1342,6 +1357,124 @@
           (missing ? ' 有 ' + missing + ' 份历史成交报价缺少可识别的 FOB 美元金额，未计入金额合计。' : '') +
           ' 客户排名需报价中的客户名称或公司名称与客户档案匹配。利润按报价保存时填写的利润项估算，不是实际财务利润。';
       }
+    }
+
+
+
+    function renderAnnualSalesPerformance() {
+      const metrics = document.getElementById("annualPerformanceMetrics");
+      const trendBox = document.getElementById("annualSalesTrend");
+      const tableBox = document.getElementById("annualPerformanceTable");
+      const yearSelect = document.getElementById("annualPerformanceYear");
+      const note = document.getElementById("annualPerformanceNote");
+      if (!metrics || !trendBox || !tableBox || !yearSelect) return;
+
+      const quotes = getQuoteRecords();
+      const customers = readLibrary("tradeCustomers");
+      const followups = readFollowups();
+      const currentYear = new Date().getFullYear();
+      const yearSet = new Set([currentYear]);
+      const extractYear = raw => {
+        const value = String(raw || "");
+        const match = value.match(/(20\d{2})/);
+        return match ? Number(match[1]) : null;
+      };
+      quotes.forEach(q => { const y = extractYear(q.date); if (y) yearSet.add(y); });
+      customers.forEach(c => { const y = extractYear(c.createdDate); if (y) yearSet.add(y); });
+      followups.forEach(f => { const y = extractYear(f.contactDate); if (y) yearSet.add(y); });
+      const years = Array.from(yearSet).sort((a,b) => b-a);
+      const previousValue = yearSelect.value;
+      yearSelect.innerHTML = years.map(y => '<option value="' + y + '">' + y + '</option>').join("");
+      yearSelect.value = years.includes(Number(previousValue)) ? previousValue : String(currentYear);
+      const selectedYear = Number(yearSelect.value) || currentYear;
+      const monthKey = (year, month) => year + "-" + String(month).padStart(2, "0");
+      const getMonth = raw => {
+        const value = String(raw || "");
+        let date = new Date(value);
+        if (Number.isNaN(date.getTime())) {
+          const match = value.match(/(20\d{2})[-/年](\d{1,2})[-/月](\d{1,2})/);
+          if (match) date = new Date(Number(match[1]), Number(match[2])-1, Number(match[3]));
+        }
+        return Number.isNaN(date.getTime()) ? "" : monthKey(date.getFullYear(), date.getMonth()+1);
+      };
+      const money = value => "$" + value.toLocaleString("en-US", {minimumFractionDigits:2, maximumFractionDigits:2});
+      const yearQuotes = quotes.filter(q => getMonth(q.date).startsWith(String(selectedYear) + "-"));
+      const wonQuotes = yearQuotes.filter(q => q.status === "已成交");
+      const salesOf = q => {
+        const value = Number((q.quoteData || {}).fobUSD);
+        return Number.isFinite(value) && value >= 0 ? value : null;
+      };
+      const profitOf = q => {
+        const value = Number((q.quoteData || {}).profit);
+        return Number.isFinite(value) ? value : null;
+      };
+      let goals = {};
+      try { goals = JSON.parse(localStorage.getItem("tradeMonthlyGoals") || "{}"); } catch (e) { goals = {}; }
+
+      const rows = Array.from({length:12}, (_, index) => {
+        const month = index + 1;
+        const key = monthKey(selectedYear, month);
+        const monthQuotes = yearQuotes.filter(q => getMonth(q.date) === key);
+        const monthWon = monthQuotes.filter(q => q.status === "已成交");
+        const validSales = monthWon.map(salesOf).filter(v => v !== null);
+        const validProfits = monthWon.map(profitOf).filter(v => v !== null);
+        const contacts = followups.filter(f => String(f.contactDate || "").slice(0,7) === key).length;
+        const newCustomers = customers.filter(c => String(c.createdDate || "").slice(0,7) === key).length;
+        const target = goals[key] || {};
+        return {
+          key, label: month + "月", contacts, newCustomers,
+          quoteCount: monthQuotes.length, wonCount: monthWon.length,
+          sales: validSales.reduce((a,b)=>a+b,0),
+          profit: validProfits.reduce((a,b)=>a+b,0),
+          salesKnown: validSales.length, profitKnown: validProfits.length,
+          targets: {contacts:Number(target.contacts)||0, newCustomers:Number(target.newCustomers)||0, quotes:Number(target.quotes)||0, won:Number(target.won)||0}
+        };
+      });
+      const total = key => rows.reduce((sum,row)=>sum+row[key],0);
+      const totalSales = total("sales"), totalProfit = total("profit");
+      metrics.innerHTML = [
+        ["全年成交销售额（FOB USD）", money(totalSales)],
+        ["全年报价利润估算", money(totalProfit)],
+        ["成交报价数量", total("wonCount") + " 份"],
+        ["全年报价数量", total("quoteCount") + " 份"],
+        ["新增客户", total("newCustomers") + " 个"],
+        ["客户联系次数", total("contacts") + " 次"]
+      ].map(([label,value]) => '<div class="dashboard-metric"><strong>' + safeText(value) + '</strong><span>' + label + '</span></div>').join("");
+
+      const maxSales = Math.max(1, ...rows.map(row=>row.sales));
+      trendBox.innerHTML = rows.map(row => {
+        const width = row.sales / maxSales * 100;
+        return '<div class="dashboard-row"><span>' + row.key + '（' + row.wonCount + '份成交）</span><strong>' + money(row.sales) + '</strong></div>' +
+          '<div class="dashboard-bar-track"><div class="dashboard-bar" style="width:' + width.toFixed(1) + '%"></div></div>';
+      }).join("");
+
+      let table = '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:850px"><thead><tr>' +
+        '<th style="text-align:left;padding:8px">月份</th><th style="padding:8px">销售额 USD</th><th style="padding:8px">利润估算 USD</th>' +
+        '<th style="padding:8px">成交报价</th><th style="padding:8px">报价总数</th><th style="padding:8px">新增客户</th><th style="padding:8px">联系次数</th>' +
+        '<th style="padding:8px">联系目标完成</th><th style="padding:8px">新增客户目标完成</th><th style="padding:8px">报价目标完成</th><th style="padding:8px">成交目标完成</th></tr></thead><tbody>';
+      const completion = (actual,target) => target > 0 ? (actual / target * 100).toFixed(0) + "%" : "—";
+      rows.forEach(row => {
+        table += '<tr><td style="padding:8px;border-top:1px solid #ddd">' + row.key + '</td>' +
+          '<td style="padding:8px;text-align:right;border-top:1px solid #ddd">' + money(row.sales) + '</td>' +
+          '<td style="padding:8px;text-align:right;border-top:1px solid #ddd">' + money(row.profit) + '</td>' +
+          '<td style="padding:8px;text-align:center;border-top:1px solid #ddd">' + row.wonCount + '</td>' +
+          '<td style="padding:8px;text-align:center;border-top:1px solid #ddd">' + row.quoteCount + '</td>' +
+          '<td style="padding:8px;text-align:center;border-top:1px solid #ddd">' + row.newCustomers + '</td>' +
+          '<td style="padding:8px;text-align:center;border-top:1px solid #ddd">' + row.contacts + '</td>' +
+          '<td style="padding:8px;text-align:center;border-top:1px solid #ddd">' + completion(row.contacts,row.targets.contacts) + '</td>' +
+          '<td style="padding:8px;text-align:center;border-top:1px solid #ddd">' + completion(row.newCustomers,row.targets.newCustomers) + '</td>' +
+          '<td style="padding:8px;text-align:center;border-top:1px solid #ddd">' + completion(row.quoteCount,row.targets.quotes) + '</td>' +
+          '<td style="padding:8px;text-align:center;border-top:1px solid #ddd">' + completion(row.wonCount,row.targets.won) + '</td></tr>';
+      });
+      table += '</tbody></table></div>';
+      tableBox.innerHTML = table;
+
+      const missingSales = wonQuotes.length - rows.reduce((sum,row)=>sum+row.salesKnown,0);
+      const missingProfit = wonQuotes.length - rows.reduce((sum,row)=>sum+row.profitKnown,0);
+      if (note) note.textContent = '统计年度：' + selectedYear + '。成交销售额只累计当前状态为“已成交”且有 FOB USD 金额的报价；' +
+        (missingSales > 0 ? missingSales + ' 份成交报价缺少可识别的 FOB 金额，未计入销售额。' : '所有成交报价均有可识别的 FOB 金额。') +
+        (missingProfit > 0 ? ' ' + missingProfit + ' 份成交报价缺少利润数据。' : '') +
+        ' 利润为报价时的估算值，不等同于实际净利润。月度目标完成率使用对应月份已保存的目标；“—”表示未设置目标。历史客户若没有建档日期，不会计入新增客户。';
     }
 
     function renderCustomerList() {
