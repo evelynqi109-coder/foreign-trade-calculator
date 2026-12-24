@@ -393,6 +393,16 @@
           <div id="customerSourceBreakdown"></div>
         </div>
       </div>
+      <div class="business-dashboard" id="customerConversionAnalysis" style="margin-top:18px">
+        <h3>🎯 客户成交转化分析 / Customer Conversion Analysis</h3>
+        <p class="hint">按客户档案与报价记录进行关联统计。客户转报价率按有报价记录的客户数计算；报价成交率按当前状态为“已成交”的报价数量计算。</p>
+        <div id="customerConversionMetrics" class="customer-stats"></div>
+        <h4 class="dashboard-section-title">不同客户来源的转化表现</h4>
+        <div id="customerSourceConversion"></div>
+        <h4 class="dashboard-section-title" style="margin-top:16px">不同客户等级的转化表现</h4>
+        <div id="customerLevelConversion"></div>
+        <p id="customerConversionNote" class="hint"></p>
+      </div>
       <p id="customerDashboardNote" class="hint"></p>
     </div>
     <div class="customer-filters">
@@ -1135,11 +1145,88 @@
         return `<div class="dashboard-row"><span>${safeText(source)}</span><strong>${count}</strong></div><div class="dashboard-bar-track"><div class="dashboard-bar" style="width:${percent.toFixed(1)}%"></div></div>`;
       }).join("") : '<p class="hint">暂无客户来源数据。</p>';
 
+      renderCustomerConversionAnalysis(list);
+
       if (note) {
         const missing = list.length - datedCount;
         note.textContent = missing > 0
           ? `日期说明：${missing} 条历史客户档案没有创建日期，因此不计入本月新增；本次升级后新增的客户会自动记录日期。`
           : "新增客户统计使用客户档案创建日期。";
+      }
+    }
+
+
+    function renderCustomerConversionAnalysis(customers) {
+      const metrics = document.getElementById("customerConversionMetrics");
+      const sourceBox = document.getElementById("customerSourceConversion");
+      const levelBox = document.getElementById("customerLevelConversion");
+      const note = document.getElementById("customerConversionNote");
+      if (!metrics || !sourceBox || !levelBox) return;
+
+      const list = customers || readLibrary("tradeCustomers");
+      const quotes = getQuoteRecords();
+      const normalize = value => String(value || "").trim().toLowerCase().replace(/[\s\u3000.,，。;；:：()（）\[\]【】_-]+/g, "");
+      const customerKeys = customer => [customer.name, customer.company].map(normalize).filter(Boolean);
+      const quoteMatchesCustomer = (quote, customer) => {
+        const qKeys = [quote.customer, quote.company].map(normalize).filter(Boolean);
+        const cKeys = customerKeys(customer);
+        return qKeys.some(key => cKeys.includes(key));
+      };
+      const rows = list.map(customer => {
+        const related = quotes.filter(quote => quoteMatchesCustomer(quote, customer));
+        const hasWonQuote = related.some(quote => quote.status === "已成交");
+        const won = customer.status === "已成交" || hasWonQuote;
+        return { customer, quoted: related.length > 0, won, quoteCount: related.length };
+      });
+      const quotedCustomers = rows.filter(row => row.quoted).length;
+      const wonCustomers = rows.filter(row => row.won).length;
+      const wonQuotes = quotes.filter(quote => quote.status === "已成交").length;
+      const customerQuoteRate = list.length ? quotedCustomers / list.length * 100 : 0;
+      const customerWonRate = list.length ? wonCustomers / list.length * 100 : 0;
+      const quoteWonRate = quotes.length ? wonQuotes / quotes.length * 100 : 0;
+      metrics.innerHTML = [
+        ["客户总数", list.length],
+        ["有报价记录的客户", quotedCustomers],
+        ["客户转报价率", customerQuoteRate.toFixed(1) + "%"],
+        ["已成交客户", wonCustomers],
+        ["客户成交率", customerWonRate.toFixed(1) + "%"],
+        ["报价成交率", quoteWonRate.toFixed(1) + "%"]
+      ].map(([label, value]) => '<div class="dashboard-metric"><strong>' + value + '</strong><span>' + label + '</span></div>').join("");
+
+      const makeBreakdown = (keyFn, labels) => {
+        const groups = {};
+        rows.forEach(row => {
+          const label = keyFn(row.customer) || "未填写";
+          if (!groups[label]) groups[label] = { total: 0, quoted: 0, won: 0 };
+          groups[label].total++;
+          if (row.quoted) groups[label].quoted++;
+          if (row.won) groups[label].won++;
+        });
+        const ordered = labels ? labels.filter(label => groups[label]).map(label => [label, groups[label]]) : Object.entries(groups).sort((a,b) => b[1].total-a[1].total);
+        if (!ordered.length) return '<p class="hint">暂无客户资料，暂时无法分析。</p>';
+        let html = '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:520px"><thead><tr>' +
+          '<th style="text-align:left;padding:8px;border-bottom:1px solid #ddd">分类</th>' +
+          '<th style="padding:8px;border-bottom:1px solid #ddd">客户数</th>' +
+          '<th style="padding:8px;border-bottom:1px solid #ddd">有报价客户</th>' +
+          '<th style="padding:8px;border-bottom:1px solid #ddd">转报价率</th>' +
+          '<th style="padding:8px;border-bottom:1px solid #ddd">已成交客户</th>' +
+          '<th style="padding:8px;border-bottom:1px solid #ddd">客户成交率</th></tr></thead><tbody>';
+        ordered.forEach(([label, data]) => {
+          const quoteRate = data.total ? (data.quoted / data.total * 100).toFixed(1) : "0.0";
+          const wonRate = data.total ? (data.won / data.total * 100).toFixed(1) : "0.0";
+          html += '<tr><td style="padding:8px;border-bottom:1px solid #eee">' + safeText(label) + '</td>' +
+            '<td style="padding:8px;text-align:center;border-bottom:1px solid #eee">' + data.total + '</td>' +
+            '<td style="padding:8px;text-align:center;border-bottom:1px solid #eee">' + data.quoted + '</td>' +
+            '<td style="padding:8px;text-align:center;border-bottom:1px solid #eee">' + quoteRate + '%</td>' +
+            '<td style="padding:8px;text-align:center;border-bottom:1px solid #eee">' + data.won + '</td>' +
+            '<td style="padding:8px;text-align:center;border-bottom:1px solid #eee">' + wonRate + '%</td></tr>';
+        });
+        return html + '</tbody></table></div>';
+      };
+      sourceBox.innerHTML = makeBreakdown(customer => customer.source || "未填写");
+      levelBox.innerHTML = makeBreakdown(customer => customer.level || "B", ["A", "B", "C"]);
+      if (note) {
+        note.textContent = "统计口径：报价通过报价记录中的客户名称或公司名称与客户档案精确匹配（忽略空格和常见标点）。客户成交按客户状态为“已成交”或存在已成交报价计算；报价成交率按已成交报价 ÷ 全部报价计算。若报价填写的客户名称与档案名称差异较大，可能无法自动关联。";
       }
     }
 
