@@ -450,6 +450,13 @@
         <p class="hint">导出为带 UTF-8 BOM 的 CSV 文件，可使用 Excel 或 WPS 打开。</p>
       </div>
       <div id="followupCustomerStats"></div>
+      <div class="business-dashboard" id="monthlyFollowupAnalytics">
+        <h3>📈 客户跟进效果分析 / Monthly Performance</h3>
+        <p class="hint">按月份汇总联系次数、新增客户、报价数量及成交报价数量。报价与成交按报价创建日期及当前报价状态统计；历史客户档案缺少建档日期时不会计入新增客户。</p>
+        <div id="monthlyPerformanceSummary" class="customer-stats"></div>
+        <div id="monthlyPerformanceChart"></div>
+        <p id="monthlyPerformanceNote" class="hint"></p>
+      </div>
     </div>
 
     <label>选择客户 / Customer</label>
@@ -1585,7 +1592,84 @@
       } catch (error) { alert("跟进记录导出失败，请检查浏览器下载权限后重试。"); }
     }
 
+    function renderMonthlyPerformance() {
+      const summary = document.getElementById("monthlyPerformanceSummary");
+      const chart = document.getElementById("monthlyPerformanceChart");
+      const note = document.getElementById("monthlyPerformanceNote");
+      if (!summary || !chart) return;
+
+      const now = new Date();
+      const months = [];
+      for (let i = 5; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        months.push({
+          key: d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"),
+          label: (d.getMonth() + 1) + "月"
+        });
+      }
+
+      const followups = readFollowups();
+      const customers = readLibrary("tradeCustomers");
+      const quotes = getQuoteRecords();
+
+      const monthData = months.map(m => {
+        const contacts = followups.filter(r => String(r.contactDate || "").slice(0, 7) === m.key).length;
+        const newCustomers = customers.filter(c => String(c.createdDate || "").slice(0, 7) === m.key).length;
+        const monthQuotes = quotes.filter(q => {
+          const date = new Date(q.date || "");
+          if (Number.isNaN(date.getTime())) return false;
+          const key = date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0");
+          return key === m.key;
+        });
+        const wonQuotes = monthQuotes.filter(q => q.status === "已成交").length;
+        return { ...m, contacts, newCustomers, quotes: monthQuotes.length, won: wonQuotes };
+      });
+
+      const totalContacts = monthData.reduce((s, m) => s + m.contacts, 0);
+      const totalNew = monthData.reduce((s, m) => s + m.newCustomers, 0);
+      const totalQuotes = monthData.reduce((s, m) => s + m.quotes, 0);
+      const totalWon = monthData.reduce((s, m) => s + m.won, 0);
+      summary.innerHTML = [
+        ["近6个月联系次数", totalContacts],
+        ["近6个月新增客户", totalNew],
+        ["近6个月报价数量", totalQuotes],
+        ["近6个月成交报价", totalWon]
+      ].map(([label, value]) => '<div class="dashboard-metric"><strong>' + value + '</strong><span>' + label + '</span></div>').join("");
+
+      const maxValue = Math.max(1, ...monthData.flatMap(m => [m.contacts, m.newCustomers, m.quotes, m.won]));
+      const colors = [
+        ["contacts", "联系次数", "#4778c7"],
+        ["newCustomers", "新增客户", "#2c9a75"],
+        ["quotes", "报价数量", "#d39a35"],
+        ["won", "成交报价", "#8b69bd"]
+      ];
+      let table = '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:520px"><thead><tr><th style="text-align:left;padding:8px">月份</th><th style="padding:8px">联系次数</th><th style="padding:8px">新增客户</th><th style="padding:8px">报价数量</th><th style="padding:8px">成交报价</th></tr></thead><tbody>';
+      monthData.forEach(m => {
+        table += '<tr><td style="padding:8px;border-top:1px solid #ddd">' + m.key + '</td>' +
+          '<td style="padding:8px;border-top:1px solid #ddd;text-align:center">' + m.contacts + '</td>' +
+          '<td style="padding:8px;border-top:1px solid #ddd;text-align:center">' + m.newCustomers + '</td>' +
+          '<td style="padding:8px;border-top:1px solid #ddd;text-align:center">' + m.quotes + '</td>' +
+          '<td style="padding:8px;border-top:1px solid #ddd;text-align:center">' + m.won + '</td></tr>';
+      });
+      table += '</tbody></table></div>';
+
+      let bars = '<div style="display:grid;gap:12px;margin-top:16px">';
+      monthData.forEach(m => {
+        bars += '<div><strong>' + m.key + '</strong>';
+        colors.forEach(([key, label, color]) => {
+          const width = Math.max(m[key] ? 2 : 0, m[key] / maxValue * 100);
+          bars += '<div style="display:grid;grid-template-columns:82px 1fr 32px;gap:8px;align-items:center;margin:4px 0;font-size:13px">' +
+            '<span>' + label + '</span><div style="height:9px;background:#e8edf3;border-radius:8px;overflow:hidden"><div style="height:100%;width:' + width + '%;background:' + color + ';border-radius:8px"></div></div><b>' + m[key] + '</b></div>';
+        });
+        bars += '</div>';
+      });
+      bars += '</div>';
+      chart.innerHTML = table + bars;
+      if (note) note.textContent = "说明：联系次数按跟进记录的联系日期统计；新增客户按客户建档日期统计；报价数量按报价创建日期统计；成交报价按报价创建日期且当前状态为“已成交”统计。报价状态没有历史变更日志，因此成交数量不是状态变更当月的精确成交数。";
+    }
+
     function renderFollowups() {
+      renderMonthlyPerformance();
       renderFollowupAnalytics();
       renderFollowupDashboard();
       renderFollowupCalendar();
