@@ -141,6 +141,15 @@
     .customer-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 14px 0; }
     .customer-stat { background: #eef4ff; border-radius: 8px; padding: 12px; text-align: center; }
     .customer-stat strong { display: block; color: #174ea6; font-size: 22px; margin-bottom: 4px; }
+    .business-dashboard { margin: 18px 0; padding: 16px; border: 1px solid #e0e5ed; border-radius: 10px; background: #fbfcff; }
+    .dashboard-section-title { margin: 18px 0 8px; color: #243247; font-size: 16px; }
+    .dashboard-two-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+    .dashboard-row { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid #e8edf4; font-size: 14px; }
+    .dashboard-row:last-child { border-bottom: 0; }
+    .dashboard-bar-track { height: 8px; background: #e8edf4; border-radius: 8px; overflow: hidden; margin-top: 5px; }
+    .dashboard-bar { height: 100%; background: #3976c6; border-radius: 8px; }
+    .dashboard-metric { background: #eef4ff; border-radius: 8px; padding: 12px; }
+    .dashboard-metric strong { display: block; color: #174ea6; font-size: 22px; margin-bottom: 3px; }
     .customer-filters { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; margin: 12px 0; }
     @media (max-width: 560px) { .customer-filters { grid-template-columns: 1fr; } }
 
@@ -370,6 +379,22 @@
     <button id="saveCustomerButton" onclick="saveCustomer()">保存客户资料 / Save Customer</button>
     <button class="secondary-button" onclick="resetCustomerForm()">清空表单 / Clear</button>
     <div id="customerStats" class="customer-stats"></div>
+    <div class="business-dashboard" id="customerBusinessDashboard">
+      <h3>📊 客户经营数据看板 / Customer Business Dashboard</h3>
+      <p class="hint">统计客户等级、合作状态、客户来源和成交情况。新增客户按档案创建日期统计。</p>
+      <div id="customerDashboardMetrics" class="customer-stats"></div>
+      <div class="dashboard-two-columns">
+        <div>
+          <h4 class="dashboard-section-title">客户状态分布</h4>
+          <div id="customerStatusBreakdown"></div>
+        </div>
+        <div>
+          <h4 class="dashboard-section-title">客户来源分析</h4>
+          <div id="customerSourceBreakdown"></div>
+        </div>
+      </div>
+      <p id="customerDashboardNote" class="hint"></p>
+    </div>
     <div class="customer-filters">
       <input id="customerSearch" type="search" placeholder="搜索客户、公司、国家或邮箱" oninput="renderCustomerList()">
       <select id="customerLevelFilter" onchange="renderCustomerList()">
@@ -978,7 +1003,10 @@
         level: document.getElementById("libCustomerLevel").value || "B",
         status: document.getElementById("libCustomerStatus").value || "新客户",
         source: document.getElementById("libCustomerSource").value,
-        notes: document.getElementById("libCustomerNotes").value.trim()
+        notes: document.getElementById("libCustomerNotes").value.trim(),
+        createdDate: editingCustomerId
+          ? (readLibrary("tradeCustomers").find(x => x.id === editingCustomerId)?.createdDate || "")
+          : (new Date().getFullYear() + "-" + String(new Date().getMonth() + 1).padStart(2, "0") + "-" + String(new Date().getDate()).padStart(2, "0"))
       };
       if (!customer.name) { alert("请至少填写客户名称。"); return; }
       const customers = readLibrary("tradeCustomers");
@@ -1011,6 +1039,52 @@
         <div class="customer-stat"><strong>${count("B")}</strong><span>B级潜力客户</span></div>
         <div class="customer-stat"><strong>${count("C")}</strong><span>C级普通客户</span></div>
         <div class="customer-stat"><strong>${won}</strong><span>已成交客户</span></div>`;
+    }
+
+    function renderCustomerBusinessDashboard(customers) {
+      const list = customers || readLibrary("tradeCustomers");
+      const metrics = document.getElementById("customerDashboardMetrics");
+      const statusBox = document.getElementById("customerStatusBreakdown");
+      const sourceBox = document.getElementById("customerSourceBreakdown");
+      const note = document.getElementById("customerDashboardNote");
+      if (!metrics || !statusBox || !sourceBox) return;
+
+      const now = new Date();
+      const monthKey = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
+      const newThisMonth = list.filter(c => String(c.createdDate || "").slice(0, 7) === monthKey).length;
+      const datedCount = list.filter(c => /^\d{4}-\d{2}-\d{2}$/.test(String(c.createdDate || ""))).length;
+      const won = list.filter(c => c.status === "已成交").length;
+      const conversion = list.length ? (won / list.length * 100) : 0;
+      metrics.innerHTML = `
+        <div class="dashboard-metric"><strong>${list.length}</strong><span>客户总数</span></div>
+        <div class="dashboard-metric"><strong>${newThisMonth}</strong><span>本月新增客户</span></div>
+        <div class="dashboard-metric"><strong>${won}</strong><span>已成交客户</span></div>
+        <div class="dashboard-metric"><strong>${conversion.toFixed(1)}%</strong><span>客户成交率（已成交 ÷ 客户总数）</span></div>`;
+
+      const statuses = ["新客户", "跟进中", "已报价", "已成交", "已流失"];
+      statusBox.innerHTML = statuses.map(status => {
+        const count = list.filter(c => (c.status || "新客户") === status).length;
+        const percent = list.length ? count / list.length * 100 : 0;
+        return `<div class="dashboard-row"><span>${status}</span><strong>${count}</strong></div><div class="dashboard-bar-track"><div class="dashboard-bar" style="width:${percent.toFixed(1)}%"></div></div>`;
+      }).join("");
+
+      const sourceCounts = {};
+      list.forEach(c => {
+        const source = c.source || "未填写";
+        sourceCounts[source] = (sourceCounts[source] || 0) + 1;
+      });
+      const sources = Object.entries(sourceCounts).sort((a, b) => b[1] - a[1]);
+      sourceBox.innerHTML = sources.length ? sources.map(([source, count]) => {
+        const percent = list.length ? count / list.length * 100 : 0;
+        return `<div class="dashboard-row"><span>${safeText(source)}</span><strong>${count}</strong></div><div class="dashboard-bar-track"><div class="dashboard-bar" style="width:${percent.toFixed(1)}%"></div></div>`;
+      }).join("") : '<p class="hint">暂无客户来源数据。</p>';
+
+      if (note) {
+        const missing = list.length - datedCount;
+        note.textContent = missing > 0
+          ? `日期说明：${missing} 条历史客户档案没有创建日期，因此不计入本月新增；本次升级后新增的客户会自动记录日期。`
+          : "新增客户统计使用客户档案创建日期。";
+      }
     }
 
     function renderCustomerList() {
@@ -1130,6 +1204,7 @@
         productSelect.value = products.some(p => p.id === selected) ? selected : "";
       }
       renderCustomerStats(customers);
+      renderCustomerBusinessDashboard(customers);
       renderCustomerList();
       const productList = document.getElementById("productLibraryList");
       productList.innerHTML = products.length ? "" : '<p class="hint">暂时没有产品资料。</p>';
