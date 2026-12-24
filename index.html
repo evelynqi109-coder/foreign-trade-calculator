@@ -457,6 +457,35 @@
         <div id="monthlyPerformanceChart"></div>
         <p id="monthlyPerformanceNote" class="hint"></p>
       </div>
+      <div class="business-dashboard" id="monthlyGoalDashboard" style="margin-top:18px">
+        <h3>🎯 客户开发目标与完成率 / Monthly Goals</h3>
+        <p class="hint">为每个月设置业务目标，系统会根据客户、跟进和报价记录自动计算完成情况。目标仅保存在当前浏览器中，并包含在数据备份里。</p>
+        <div class="library-grid">
+          <div>
+            <label for="monthlyGoalMonth">目标月份</label>
+            <input id="monthlyGoalMonth" type="month" onchange="renderMonthlyGoals()">
+          </div>
+          <div>
+            <label for="goalContacts">客户联系目标（次）</label>
+            <input id="goalContacts" type="number" min="0" step="1" value="0">
+          </div>
+          <div>
+            <label for="goalNewCustomers">新增客户目标（个）</label>
+            <input id="goalNewCustomers" type="number" min="0" step="1" value="0">
+          </div>
+          <div>
+            <label for="goalQuotes">报价目标（份）</label>
+            <input id="goalQuotes" type="number" min="0" step="1" value="0">
+          </div>
+          <div>
+            <label for="goalWonQuotes">成交目标（份）</label>
+            <input id="goalWonQuotes" type="number" min="0" step="1" value="0">
+          </div>
+        </div>
+        <button type="button" onclick="saveMonthlyGoals()">保存本月目标 / Save Goals</button>
+        <div id="monthlyGoalProgress" style="margin-top:14px"></div>
+        <p id="monthlyGoalNote" class="hint"></p>
+      </div>
     </div>
 
     <label>选择客户 / Customer</label>
@@ -1592,6 +1621,76 @@
       } catch (error) { alert("跟进记录导出失败，请检查浏览器下载权限后重试。"); }
     }
 
+    function getMonthlyGoalActuals(monthKey) {
+      const followups = readFollowups();
+      const customers = readLibrary("tradeCustomers");
+      const quotes = getQuoteRecords();
+      const contacts = followups.filter(r => String(r.contactDate || "").slice(0, 7) === monthKey).length;
+      const newCustomers = customers.filter(c => String(c.createdDate || "").slice(0, 7) === monthKey).length;
+      const monthQuotes = quotes.filter(q => {
+        const date = new Date(q.date || "");
+        if (Number.isNaN(date.getTime())) return false;
+        return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") === monthKey;
+      });
+      return { contacts, newCustomers, quotes: monthQuotes.length, won: monthQuotes.filter(q => q.status === "已成交").length };
+    }
+
+    function renderMonthlyGoals() {
+      const monthInput = document.getElementById("monthlyGoalMonth");
+      const progress = document.getElementById("monthlyGoalProgress");
+      const note = document.getElementById("monthlyGoalNote");
+      if (!monthInput || !progress) return;
+      const now = new Date();
+      const currentMonth = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
+      if (!monthInput.value) monthInput.value = currentMonth;
+      const monthKey = monthInput.value;
+      let allGoals = {};
+      try { allGoals = JSON.parse(localStorage.getItem("tradeMonthlyGoals") || "{}"); } catch (e) { allGoals = {}; }
+      const goals = allGoals[monthKey] || { contacts: 0, newCustomers: 0, quotes: 0, won: 0 };
+      const fields = [["goalContacts", "contacts"], ["goalNewCustomers", "newCustomers"], ["goalQuotes", "quotes"], ["goalWonQuotes", "won"]];
+      fields.forEach(([id, key]) => { const el = document.getElementById(id); if (el && document.activeElement !== el) el.value = Math.max(0, Number(goals[key]) || 0); });
+      const actuals = getMonthlyGoalActuals(monthKey);
+      const items = [
+        ["客户联系", actuals.contacts, Number(goals.contacts) || 0, "次"],
+        ["新增客户", actuals.newCustomers, Number(goals.newCustomers) || 0, "个"],
+        ["报价", actuals.quotes, Number(goals.quotes) || 0, "份"],
+        ["成交", actuals.won, Number(goals.won) || 0, "份"]
+      ];
+      progress.innerHTML = items.map(([label, actual, target, unit]) => {
+        const rate = target > 0 ? actual / target * 100 : 0;
+        const width = target > 0 ? Math.min(100, rate) : 0;
+        const rateText = target > 0 ? rate.toFixed(1) + "%" : "未设置目标";
+        return '<div style="padding:10px 0;border-bottom:1px solid #e5e9ef">' +
+          '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>' + label + '</strong><span>' + actual + " / " + target + " " + unit + ' · ' + rateText + '</span></div>' +
+          '<div style="height:10px;background:#e8edf3;border-radius:8px;overflow:hidden;margin-top:7px"><div style="height:100%;width:' + width + '%;background:#2c9a75;border-radius:8px"></div></div>' +
+          (target > 0 && rate >= 100 ? '<p class="hint" style="margin:4px 0 0">已达成本月目标</p>' : '') + '</div>';
+      }).join("");
+      if (note) note.textContent = "当前查看：" + monthKey + "。完成率按实际数量 ÷ 目标数量计算；目标为 0 时显示“未设置目标”。成交数量按报价创建日期及当前报价状态统计。";
+    }
+
+    function saveMonthlyGoals() {
+      const monthKey = document.getElementById("monthlyGoalMonth")?.value;
+      if (!monthKey) { alert("请先选择目标月份。"); return; }
+      const readTarget = id => {
+        const value = Number(document.getElementById(id)?.value);
+        return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+      };
+      const goals = {
+        contacts: readTarget("goalContacts"),
+        newCustomers: readTarget("goalNewCustomers"),
+        quotes: readTarget("goalQuotes"),
+        won: readTarget("goalWonQuotes")
+      };
+      let allGoals = {};
+      try { allGoals = JSON.parse(localStorage.getItem("tradeMonthlyGoals") || "{}"); } catch (e) { allGoals = {}; }
+      allGoals[monthKey] = goals;
+      try {
+        localStorage.setItem("tradeMonthlyGoals", JSON.stringify(allGoals));
+        renderMonthlyGoals();
+        alert("" + monthKey + " 的客户开发目标已保存。");
+      } catch (error) { alert("目标保存失败，可能是浏览器存储空间不足。"); }
+    }
+
     function renderMonthlyPerformance() {
       const summary = document.getElementById("monthlyPerformanceSummary");
       const chart = document.getElementById("monthlyPerformanceChart");
@@ -1670,6 +1769,7 @@
 
     function renderFollowups() {
       renderMonthlyPerformance();
+      renderMonthlyGoals();
       renderFollowupAnalytics();
       renderFollowupDashboard();
       renderFollowupCalendar();
@@ -1725,13 +1825,14 @@
       try {
         const backup = {
           app: "外贸综合计算器",
-          formatVersion: 2,
+          formatVersion: 3,
           exportedAt: new Date().toISOString(),
           data: {
             quotes: JSON.parse(localStorage.getItem(BACKUP_KEYS.quotes) || "[]"),
             customers: JSON.parse(localStorage.getItem(BACKUP_KEYS.customers) || "[]"),
             products: JSON.parse(localStorage.getItem(BACKUP_KEYS.products) || "[]"),
-            followups: JSON.parse(localStorage.getItem("tradeFollowups") || "[]")
+            followups: JSON.parse(localStorage.getItem("tradeFollowups") || "[]"),
+            monthlyGoals: JSON.parse(localStorage.getItem("tradeMonthlyGoals") || "{}")
           }
         };
 
@@ -1795,7 +1896,7 @@
         if (
           !backup ||
           backup.app !== "外贸综合计算器" ||
-          ![1, 2].includes(backup.formatVersion) ||
+          ![1, 2, 3].includes(backup.formatVersion) ||
           !data ||
           !validArray(data.quotes) ||
           !validArray(data.customers) ||
@@ -1807,13 +1908,15 @@
         }
 
         const followups = backup.formatVersion >= 2 ? data.followups : [];
+        const monthlyGoals = backup.formatVersion >= 3 && data.monthlyGoals && typeof data.monthlyGoals === "object" && !Array.isArray(data.monthlyGoals) ? data.monthlyGoals : {};
 
         const summary =
           "备份文件内容：\n" +
           "报价记录：" + data.quotes.length + " 条\n" +
           "客户资料：" + data.customers.length + " 条\n" +
           "产品资料：" + data.products.length + " 条\n" +
-          "客户跟进：" + followups.length + " 条\n\n" +
+          "客户跟进：" + followups.length + " 条\n" +
+          "已保存月份目标：" + Object.keys(monthlyGoals).length + " 个月\n\n" +
           "注意：恢复后，当前浏览器中的报价、客户、产品和跟进记录都将被备份文件替换。\n" +
           "建议先点击“导出全部数据备份”保存当前数据。\n\n" +
           "确定继续恢复吗？";
@@ -1824,7 +1927,8 @@
           [BACKUP_KEYS.quotes, data.quotes],
           [BACKUP_KEYS.customers, data.customers],
           [BACKUP_KEYS.products, data.products],
-          ["tradeFollowups", followups]
+          ["tradeFollowups", followups],
+          ["tradeMonthlyGoals", monthlyGoals]
         ];
         const previous = keys.map(([key]) => [key, localStorage.getItem(key)]);
 
