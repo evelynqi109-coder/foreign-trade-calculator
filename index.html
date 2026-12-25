@@ -184,49 +184,76 @@
     html { scroll-behavior: smooth; }
     h2[id], h3[id], #quote-history { scroll-margin-top: 18px; }
     .module-guide {
-      background: #ffffff;
-      border: 1px solid #dce5f2;
-      border-radius: 12px;
-      padding: 16px;
-      margin: 20px 0;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+      background: #fff;
+      border: 1px solid #e5eaf1;
+      border-radius: 14px;
+      padding: 18px;
+      margin: 20px 0 24px;
+      box-shadow: 0 3px 12px rgba(31, 55, 85, .045);
     }
     .module-guide-heading {
       display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
+      align-items: center;
       justify-content: space-between;
-      gap: 6px 12px;
-      margin-bottom: 12px;
-      color: #174ea6;
+      flex-wrap: wrap;
+      gap: 5px 12px;
+      margin-bottom: 15px;
+      color: #183b68;
     }
-    .module-guide-heading span { color: #66758a; font-size: 12px; }
-    .module-guide-grid {
+    .module-guide-heading strong { font-size: 17px; letter-spacing: .2px; }
+    .module-guide-heading span { color: #8793a3; font-size: 12px; }
+    .module-guide-groups {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
-      gap: 8px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
     }
-    .module-guide-grid a {
-      display: block;
-      padding: 10px 11px;
-      border: 1px solid #e0e7f0;
-      border-radius: 8px;
-      background: #f7f9fc;
-      color: #174ea6;
-      text-decoration: none;
+    .module-guide-group {
+      min-width: 0;
+      padding: 13px;
+      border: 1px solid #edf0f5;
+      border-radius: 11px;
+      background: #fbfcfe;
+    }
+    .module-guide-group h3 {
+      margin: 0 0 9px;
+      padding: 0 0 8px;
+      border-bottom: 1px solid #edf0f5;
+      color: #344b68;
       font-size: 13px;
-      line-height: 1.4;
-      transition: background .15s, border-color .15s;
+      font-weight: 700;
     }
-    .module-guide-grid a:hover {
-      background: #eaf1ff;
-      border-color: #9bb8e8;
+    .module-guide-links {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
     }
-    @media (max-width: 480px) {
-      .module-guide { padding: 12px; }
-      .module-guide-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .module-guide-grid a { padding: 9px 7px; font-size: 12px; }
+    .module-guide-links a {
+      display: flex;
+      align-items: center;
+      min-height: 34px;
+      box-sizing: border-box;
+      padding: 7px 9px;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      background: #f1f5fa;
+      color: #315477;
+      text-decoration: none;
+      font-size: 12px;
+      line-height: 1.35;
+      transition: background .15s, border-color .15s, color .15s;
     }
+    .module-guide-links a:hover {
+      background: #e8f1ff;
+      border-color: #c8d9f1;
+      color: #174ea6;
+    }
+    @media (max-width: 560px) {
+      .module-guide { padding: 13px; }
+      .module-guide-groups { grid-template-columns: 1fr; gap: 9px; }
+      .module-guide-group { padding: 11px; }
+      .module-guide-links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
 
   </style>
 </head>
@@ -238,30 +265,50 @@
 
   <nav class="module-guide" aria-label="计算器模块导览">
     <div class="module-guide-heading">
-      <strong>🧭 功能导览 / Quick Navigation</strong>
-      <span>点击模块名称，快速跳转到对应功能</span>
+      <strong>🧭 功能导览</strong>
+      <span>选择功能，快速跳转</span>
     </div>
-    <div class="module-guide-grid">
-      <a href="#quote">一、FOB / CIF 报价</a>
-      <a href="#profit-calc">二、利润计算</a>
-      <a href="#cbm-calc">三、产品体积 CBM</a>
-      <a href="#quote-history">四、报价记录管理</a>
-      <a href="#customer-db">五、客户资料库</a>
-      <a href="#customer-dashboard">客户经营数据看板</a>
-      <a href="#conversion-analysis">客户成交转化分析</a>
-      <a href="#sales-profit-analysis">销售额与利润分析</a>
-      <a href="#annual-performance">年度销售业绩分析</a>
-      <a href="#annual-goals">年度销售目标管理</a>
-      <a href="#sales-forecast">年度销售预测分析</a>
-      <a href="#smart-insights">智能经营建议</a>
-      <a href="#followups">六、客户跟进管理</a>
-      <a href="#followup-reminders">跟进提醒中心</a>
-      <a href="#followup-calendar">客户跟进日历</a>
-      <a href="#followup-records">跟进记录统计与导出</a>
-      <a href="#monthly-performance">客户跟进效果分析</a>
-      <a href="#monthly-goals">客户开发目标与完成率</a>
-      <a href="#product-db">七、产品资料库</a>
-      <a href="#backup-restore">八、数据备份与恢复</a>
+    <div class="module-guide-groups">
+      <section class="module-guide-group">
+        <h3>01 · 报价与计算</h3>
+        <div class="module-guide-links">
+          <a href="#quote">FOB / CIF 报价</a>
+          <a href="#profit-calc">利润计算</a>
+          <a href="#cbm-calc">产品体积 CBM</a>
+          <a href="#quote-history">报价记录管理</a>
+        </div>
+      </section>
+      <section class="module-guide-group">
+        <h3>02 · 客户经营</h3>
+        <div class="module-guide-links">
+          <a href="#customer-db">客户资料库</a>
+          <a href="#customer-dashboard">客户经营数据看板</a>
+          <a href="#conversion-analysis">客户成交转化分析</a>
+          <a href="#sales-profit-analysis">销售额与利润分析</a>
+          <a href="#annual-performance">年度销售业绩分析</a>
+          <a href="#annual-goals">年度销售目标管理</a>
+          <a href="#sales-forecast">年度销售预测分析</a>
+          <a href="#smart-insights">智能经营建议</a>
+        </div>
+      </section>
+      <section class="module-guide-group">
+        <h3>03 · 客户跟进</h3>
+        <div class="module-guide-links">
+          <a href="#followups">客户跟进管理</a>
+          <a href="#followup-reminders">跟进提醒中心</a>
+          <a href="#followup-calendar">客户跟进日历</a>
+          <a href="#followup-records">跟进记录统计与导出</a>
+          <a href="#monthly-performance">客户跟进效果分析</a>
+          <a href="#monthly-goals">客户开发目标与完成率</a>
+        </div>
+      </section>
+      <section class="module-guide-group">
+        <h3>04 · 产品与数据</h3>
+        <div class="module-guide-links">
+          <a href="#product-db">产品资料库</a>
+          <a href="#backup-restore">数据备份与恢复</a>
+        </div>
+      </section>
     </div>
   </nav>
 
