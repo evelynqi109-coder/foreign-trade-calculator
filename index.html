@@ -180,6 +180,54 @@
     .calendar-day-details { margin-top:12px; }
     @media (max-width:480px) { .calendar-cell { min-height:48px; font-size:12px; } .calendar-count { font-size:10px; } }
 
+
+    html { scroll-behavior: smooth; }
+    h2[id], h3[id], #quote-history { scroll-margin-top: 18px; }
+    .module-guide {
+      background: #ffffff;
+      border: 1px solid #dce5f2;
+      border-radius: 12px;
+      padding: 16px;
+      margin: 20px 0;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+    }
+    .module-guide-heading {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px 12px;
+      margin-bottom: 12px;
+      color: #174ea6;
+    }
+    .module-guide-heading span { color: #66758a; font-size: 12px; }
+    .module-guide-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 8px;
+    }
+    .module-guide-grid a {
+      display: block;
+      padding: 10px 11px;
+      border: 1px solid #e0e7f0;
+      border-radius: 8px;
+      background: #f7f9fc;
+      color: #174ea6;
+      text-decoration: none;
+      font-size: 13px;
+      line-height: 1.4;
+      transition: background .15s, border-color .15s;
+    }
+    .module-guide-grid a:hover {
+      background: #eaf1ff;
+      border-color: #9bb8e8;
+    }
+    @media (max-width: 480px) {
+      .module-guide { padding: 12px; }
+      .module-guide-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .module-guide-grid a { padding: 9px 7px; font-size: 12px; }
+    }
+
   </style>
 </head>
 
@@ -188,9 +236,39 @@
   <h1>🌍 外贸综合计算器</h1>
   <p style="text-align:center;">报价、利润和物流体积计算</p>
 
+  <nav class="module-guide" aria-label="计算器模块导览">
+    <div class="module-guide-heading">
+      <strong>🧭 功能导览 / Quick Navigation</strong>
+      <span>点击模块名称，快速跳转到对应功能</span>
+    </div>
+    <div class="module-guide-grid">
+      <a href="#quote">一、FOB / CIF 报价</a>
+      <a href="#profit-calc">二、利润计算</a>
+      <a href="#cbm-calc">三、产品体积 CBM</a>
+      <a href="#quote-history">四、报价记录管理</a>
+      <a href="#customer-db">五、客户资料库</a>
+      <a href="#customer-dashboard">客户经营数据看板</a>
+      <a href="#conversion-analysis">客户成交转化分析</a>
+      <a href="#sales-profit-analysis">销售额与利润分析</a>
+      <a href="#annual-performance">年度销售业绩分析</a>
+      <a href="#annual-goals">年度销售目标管理</a>
+      <a href="#sales-forecast">年度销售预测分析</a>
+      <a href="#smart-insights">智能经营建议</a>
+      <a href="#followups">六、客户跟进管理</a>
+      <a href="#followup-reminders">跟进提醒中心</a>
+      <a href="#followup-calendar">客户跟进日历</a>
+      <a href="#followup-records">跟进记录统计与导出</a>
+      <a href="#monthly-performance">客户跟进效果分析</a>
+      <a href="#monthly-goals">客户开发目标与完成率</a>
+      <a href="#product-db">七、产品资料库</a>
+      <a href="#backup-restore">八、数据备份与恢复</a>
+    </div>
+  </nav>
+
+
   <!-- 一、FOB / CIF 报价计算 -->
   <div class="card">
-    <h2>一、FOB / CIF 报价</h2>
+    <h2 id="quote">一、FOB / CIF 报价</h2>
 
     <label>产品成本（USD）</label>
     <input id="cost" type="number" value="100" min="0">
@@ -239,7 +317,7 @@
 
   <!-- 二、利润计算 -->
   <div class="card">
-    <h2>二、利润计算</h2>
+    <h2 id="profit-calc">二、利润计算</h2>
 
     <label>销售收入（USD）</label>
     <input id="revenue" type="number" value="150" min="0">
@@ -254,7 +332,7 @@
 
   <!-- 三、CBM 体积计算 -->
   <div class="card">
-    <h2>三、产品体积 CBM</h2>
+    <h2 id="cbm-calc">三、产品体积 CBM</h2>
 
     <label>长度（cm）</label>
     <input id="length" type="number" value="50" min="0">
@@ -276,7 +354,7 @@
   <!-- 四、报价记录管理 -->
   <div class="card" id="quote-history">
 
-    <h2>四、报价记录管理</h2>
+    <h2 id="quote-history">四、报价记录管理</h2>
 
     <label>选择已保存客户 / Select Customer</label>
     <select id="customerSelect" onchange="loadSelectedCustomer()">
@@ -319,7 +397,7 @@
 
   <!-- 五、客户资料库 -->
   <div class="card">
-    <h2>五、客户资料库 / Customer Database</h2>
+    <h2 id="customer-db">五、客户资料库 / Customer Database</h2>
     <p class="hint">为客户建立档案，记录客户等级、合作阶段、来源和采购备注。原有客户资料会自动兼容，不需要重新录入。</p>
     <div class="library-grid">
       <div>
@@ -380,7 +458,7 @@
     <button class="secondary-button" onclick="resetCustomerForm()">清空表单 / Clear</button>
     <div id="customerStats" class="customer-stats"></div>
     <div class="business-dashboard" id="customerBusinessDashboard">
-      <h3>📊 客户经营数据看板 / Customer Business Dashboard</h3>
+      <h3 id="customer-dashboard">📊 客户经营数据看板 / Customer Business Dashboard</h3>
       <p class="hint">统计客户等级、合作状态、客户来源和成交情况。新增客户按档案创建日期统计。</p>
       <div id="customerDashboardMetrics" class="customer-stats"></div>
       <div class="dashboard-two-columns">
@@ -394,7 +472,7 @@
         </div>
       </div>
       <div class="business-dashboard" id="customerConversionAnalysis" style="margin-top:18px">
-        <h3>🎯 客户成交转化分析 / Customer Conversion Analysis</h3>
+        <h3 id="conversion-analysis">🎯 客户成交转化分析 / Customer Conversion Analysis</h3>
         <p class="hint">按客户档案与报价记录进行关联统计。客户转报价率按有报价记录的客户数计算；报价成交率按当前状态为“已成交”的报价数量计算。</p>
         <div id="customerConversionMetrics" class="customer-stats"></div>
         <h4 class="dashboard-section-title">不同客户来源的转化表现</h4>
@@ -404,7 +482,7 @@
         <p id="customerConversionNote" class="hint"></p>
       </div>
       <div class="business-dashboard" id="customerSalesProfitAnalysis" style="margin-top:18px">
-        <h3>💰 客户销售额与利润分析 / Sales & Profit Analysis</h3>
+        <h3 id="sales-profit-analysis">💰 客户销售额与利润分析 / Sales & Profit Analysis</h3>
         <p class="hint">仅统计报价状态为“已成交”的记录。销售额统一按报价中的 FOB 美元金额汇总；利润为报价计算时填写的利润金额，属于估算值，不等同于财务实际净利润。</p>
         <div id="salesProfitMetrics" class="customer-stats"></div>
         <h4 class="dashboard-section-title">近 6 个月成交销售额趋势（USD）</h4>
@@ -416,7 +494,7 @@
         <p id="salesProfitNote" class="hint"></p>
       </div>
       <div class="business-dashboard" id="annualSalesPerformance" style="margin-top:18px">
-        <h3>📅 年度销售业绩分析 / Annual Sales Performance</h3>
+        <h3 id="annual-performance">📅 年度销售业绩分析 / Annual Sales Performance</h3>
         <p class="hint">按报价日期、客户建档日期和跟进联系日期汇总全年数据。销售额及利润仅统计当前状态为“已成交”的报价；利润为报价估算值。</p>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 14px">
           <label for="annualPerformanceYear" style="margin:0">查看年度 / Year</label>
@@ -429,7 +507,7 @@
         <div id="annualPerformanceTable"></div>
         <p id="annualPerformanceNote" class="hint"></p>
         <div class="business-dashboard" id="annualSalesGoals" style="margin-top:18px">
-          <h3>🎯 年度销售目标管理 / Annual Sales Goals</h3>
+          <h3 id="annual-goals">🎯 年度销售目标管理 / Annual Sales Goals</h3>
           <p class="hint">设置全年销售额、成交客户数、报价数量和新客户开发目标，系统根据现有报价及客户档案自动计算完成率。</p>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0">
             <label for="annualGoalYear" style="margin:0">目标年度 / Year</label>
@@ -446,7 +524,7 @@
           <p id="annualGoalNote" class="hint"></p>
         </div>
         <div class="business-dashboard" id="annualSalesForecast" style="margin-top:18px">
-          <h3>🔮 年度销售预测分析 / Annual Sales Forecast</h3>
+          <h3 id="sales-forecast">🔮 年度销售预测分析 / Annual Sales Forecast</h3>
           <p class="hint">根据最近 6 个完整月份的报价量、成交率、平均成交金额，并结合客户联系及新增客户情况，估算未来 3 个月的销售表现。预测仅供计划参考，不代表实际订单或保证收入。</p>
           <div id="annualForecastMetrics" class="customer-stats"></div>
           <h4 class="dashboard-section-title">未来 3 个月销售额预测（USD）</h4>
@@ -454,7 +532,7 @@
           <p id="annualForecastNote" class="hint"></p>
         </div>
         <div class="business-dashboard" id="smartBusinessAdvice" style="margin-top:18px">
-          <h3>🧭 智能经营建议 / Smart Business Insights</h3>
+          <h3 id="smart-insights">🧭 智能经营建议 / Smart Business Insights</h3>
           <p class="hint">根据报价成交率、客户跟进记录和待办日期，自动整理当前值得优先处理的业务事项。建议由明确的数据规则生成，不替代实际业务判断。</p>
           <div id="smartBusinessAdviceList"></div>
           <p id="smartBusinessAdviceNote" class="hint"></p>
@@ -482,16 +560,16 @@
 
   <!-- 六、客户跟进管理 -->
   <div class="card">
-    <h2>六、客户跟进管理 / Customer Follow-up</h2>
+    <h2 id="followups">六、客户跟进管理 / Customer Follow-up</h2>
     <p class="hint">记录每次联系客户的情况，并安排下一次跟进。跟进记录保存在当前浏览器中，也会包含在数据备份里。</p>
 
     <div class="library-item" id="followupReminderCenter">
-      <h3>📌 客户跟进提醒中心 / Follow-up Reminder Center</h3>
+      <h3 id="followup-reminders">📌 客户跟进提醒中心 / Follow-up Reminder Center</h3>
       <p class="hint">根据每条跟进记录中的“下次跟进日期”自动整理。已成交和暂时搁置的记录不计入待办提醒。</p>
       <div class="reminder-stats" id="followupReminderStats"></div>
       <div id="followupReminderLists"></div>
       <div class="followup-calendar" id="followupCalendar">
-        <h3>🗓️ 客户跟进日历 / Follow-up Calendar</h3>
+        <h3 id="followup-calendar">🗓️ 客户跟进日历 / Follow-up Calendar</h3>
         <div class="calendar-toolbar">
           <button type="button" class="secondary-button small-button" onclick="changeFollowupCalendarMonth(-1)">上个月</button>
           <strong id="followupCalendarMonth"></strong>
@@ -505,7 +583,7 @@
     </div>
 
     <div class="library-item" id="followupExportAndStats">
-      <h3>📊 跟进记录统计与 Excel 导出</h3>
+      <h3 id="followup-records">📊 跟进记录统计与 Excel 导出</h3>
       <div class="library-grid">
         <div><label for="followupExportCustomer">按客户筛选</label><input id="followupExportCustomer" type="text" placeholder="输入客户名称或公司名称" oninput="renderFollowupAnalytics()"></div>
         <div><label for="followupExportStatus">按跟进状态筛选</label><select id="followupExportStatus" onchange="renderFollowupAnalytics()"><option value="">全部状态</option><option>待联系</option><option>已联系</option><option>等待回复</option><option>已成交</option><option>暂时搁置</option></select></div>
@@ -518,14 +596,14 @@
       </div>
       <div id="followupCustomerStats"></div>
       <div class="business-dashboard" id="monthlyFollowupAnalytics">
-        <h3>📈 客户跟进效果分析 / Monthly Performance</h3>
+        <h3 id="monthly-performance">📈 客户跟进效果分析 / Monthly Performance</h3>
         <p class="hint">按月份汇总联系次数、新增客户、报价数量及成交报价数量。报价与成交按报价创建日期及当前报价状态统计；历史客户档案缺少建档日期时不会计入新增客户。</p>
         <div id="monthlyPerformanceSummary" class="customer-stats"></div>
         <div id="monthlyPerformanceChart"></div>
         <p id="monthlyPerformanceNote" class="hint"></p>
       </div>
       <div class="business-dashboard" id="monthlyGoalDashboard" style="margin-top:18px">
-        <h3>🎯 客户开发目标与完成率 / Monthly Goals</h3>
+        <h3 id="monthly-goals">🎯 客户开发目标与完成率 / Monthly Goals</h3>
         <p class="hint">为每个月设置业务目标，系统会根据客户、跟进和报价记录自动计算完成情况。目标仅保存在当前浏览器中，并包含在数据备份里。</p>
         <div class="library-grid">
           <div>
@@ -599,7 +677,7 @@
 
   <!-- 七、产品资料库 -->
   <div class="card">
-    <h2>七、产品资料库 / Product Database</h2>
+    <h2 id="product-db">七、产品资料库 / Product Database</h2>
     <label>产品名称 / Product Name</label>
     <input id="libProductName" type="text" placeholder="产品名称">
     <label>产品规格 / Specifications</label>
@@ -613,7 +691,7 @@
 
   <!-- 八、数据备份与恢复 -->
   <div class="card">
-    <h2>八、数据备份与恢复 / Data Backup & Restore</h2>
+    <h2 id="backup-restore">八、数据备份与恢复 / Data Backup & Restore</h2>
     <p class="hint">客户资料、产品资料和报价记录目前保存在当前浏览器中。建议定期导出备份，并妥善保存 JSON 文件。</p>
     <button onclick="exportAllData()">导出全部数据备份 / Export Backup</button>
     <label for="backupFile">选择备份文件 / Select Backup File</label>
