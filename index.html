@@ -428,6 +428,23 @@
         <h4 class="dashboard-section-title" style="margin-top:16px">年度月度业绩明细</h4>
         <div id="annualPerformanceTable"></div>
         <p id="annualPerformanceNote" class="hint"></p>
+        <div class="business-dashboard" id="annualSalesGoals" style="margin-top:18px">
+          <h3>🎯 年度销售目标管理 / Annual Sales Goals</h3>
+          <p class="hint">设置全年销售额、成交客户数、报价数量和新客户开发目标，系统根据现有报价及客户档案自动计算完成率。</p>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0">
+            <label for="annualGoalYear" style="margin:0">目标年度 / Year</label>
+            <select id="annualGoalYear" onchange="renderAnnualSalesGoals()" style="max-width:150px"></select>
+          </div>
+          <div class="form-grid">
+            <div><label for="annualGoalSales">全年销售额目标（USD）</label><input id="annualGoalSales" type="number" min="0" step="0.01" placeholder="例如 100000"></div>
+            <div><label for="annualGoalWonCustomers">成交客户数目标</label><input id="annualGoalWonCustomers" type="number" min="0" step="1" placeholder="例如 20"></div>
+            <div><label for="annualGoalQuotes">全年报价数量目标</label><input id="annualGoalQuotes" type="number" min="0" step="1" placeholder="例如 120"></div>
+            <div><label for="annualGoalNewCustomers">全年新增客户目标</label><input id="annualGoalNewCustomers" type="number" min="0" step="1" placeholder="例如 60"></div>
+          </div>
+          <button type="button" onclick="saveAnnualSalesGoals()">保存年度目标 / Save Annual Goals</button>
+          <div id="annualGoalProgress" style="margin-top:14px"></div>
+          <p id="annualGoalNote" class="hint"></p>
+        </div>
       </div>
       <p id="customerDashboardNote" class="hint"></p>
     </div>
@@ -1177,6 +1194,7 @@
       renderCustomerConversionAnalysis(list);
       renderCustomerSalesProfitAnalysis(list);
       renderAnnualSalesPerformance();
+      renderAnnualSalesGoals();
 
       if (note) {
         const missing = list.length - datedCount;
@@ -1475,6 +1493,81 @@
         (missingSales > 0 ? missingSales + ' 份成交报价缺少可识别的 FOB 金额，未计入销售额。' : '所有成交报价均有可识别的 FOB 金额。') +
         (missingProfit > 0 ? ' ' + missingProfit + ' 份成交报价缺少利润数据。' : '') +
         ' 利润为报价时的估算值，不等同于实际净利润。月度目标完成率使用对应月份已保存的目标；“—”表示未设置目标。历史客户若没有建档日期，不会计入新增客户。';
+    }
+
+    function getAnnualGoalActuals(year) {
+      const quotes = getQuoteRecords();
+      const customers = readLibrary("tradeCustomers");
+      const yearPrefix = String(year) + "-";
+      const getYear = raw => {
+        const value = String(raw || "");
+        const match = value.match(/(20\d{2})/);
+        return match ? match[1] : "";
+      };
+      const yearQuotes = quotes.filter(q => getYear(q.date) === String(year));
+      const wonQuotes = yearQuotes.filter(q => q.status === "已成交");
+      const sales = wonQuotes.reduce((sum,q) => {
+        const value = Number((q.quoteData || {}).fobUSD);
+        return sum + (Number.isFinite(value) && value >= 0 ? value : 0);
+      }, 0);
+      const customerKeys = new Set();
+      wonQuotes.forEach(q => {
+        const key = String(q.customerName || q.customer || q.company || q.companyName || "").trim().toLowerCase();
+        if (key) customerKeys.add(key);
+      });
+      const newCustomers = customers.filter(c => getYear(c.createdDate) === String(year)).length;
+      return { sales, wonCustomers: customerKeys.size, quotes: yearQuotes.length, newCustomers };
+    }
+
+    function renderAnnualSalesGoals() {
+      const yearSelect = document.getElementById("annualGoalYear");
+      const progress = document.getElementById("annualGoalProgress");
+      if (!yearSelect || !progress) return;
+      const currentYear = new Date().getFullYear();
+      const performanceYear = document.getElementById("annualPerformanceYear")?.value;
+      const previous = yearSelect.value;
+      const years = new Set([currentYear, Number(performanceYear) || currentYear]);
+      let allGoals = {};
+      try { allGoals = JSON.parse(localStorage.getItem("tradeAnnualGoals") || "{}"); } catch (e) { allGoals = {}; }
+      Object.keys(allGoals).forEach(y => { if (/^20\d{2}$/.test(y)) years.add(Number(y)); });
+      yearSelect.innerHTML = Array.from(years).sort((a,b)=>b-a).map(y => '<option value="' + y + '">' + y + '</option>').join("");
+      yearSelect.value = years.has(Number(previous)) ? previous : String(Number(performanceYear) || currentYear);
+      const year = Number(yearSelect.value);
+      const goals = allGoals[String(year)] || { sales: 0, wonCustomers: 0, quotes: 0, newCustomers: 0 };
+      const fields = [["annualGoalSales","sales"],["annualGoalWonCustomers","wonCustomers"],["annualGoalQuotes","quotes"],["annualGoalNewCustomers","newCustomers"]];
+      fields.forEach(([id,key]) => { const el = document.getElementById(id); if (el && document.activeElement !== el) el.value = Number(goals[key]) || 0; });
+      const actual = getAnnualGoalActuals(year);
+      const items = [
+        ["全年成交销售额", actual.sales, Number(goals.sales)||0, "USD", true],
+        ["成交客户数", actual.wonCustomers, Number(goals.wonCustomers)||0, "个", false],
+        ["全年报价数量", actual.quotes, Number(goals.quotes)||0, "份", false],
+        ["全年新增客户", actual.newCustomers, Number(goals.newCustomers)||0, "个", false]
+      ];
+      progress.innerHTML = items.map(([label,value,target,unit,isMoney]) => {
+        const rate = target > 0 ? value / target * 100 : 0;
+        const shown = isMoney ? "$" + value.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}) : value;
+        const targetShown = isMoney ? "$" + target.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}) : target;
+        return '<div style="padding:10px 0;border-bottom:1px solid #e5e9ef"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>' + label + '</strong><span>' + shown + ' / ' + targetShown + ' ' + unit + ' · ' + (target > 0 ? rate.toFixed(1)+"%" : "未设置目标") + '</span></div><div style="height:10px;background:#e8edf3;border-radius:8px;overflow:hidden;margin-top:7px"><div style="height:100%;width:' + (target > 0 ? Math.min(100,rate) : 0) + '%;background:#2c9a75;border-radius:8px"></div></div></div>';
+      }).join("");
+      const note = document.getElementById("annualGoalNote");
+      if (note) note.textContent = "当前年度：" + year + "。成交客户数按已成交报价中的客户名称/公司名称去重估算；销售额按有 FOB USD 金额的已成交报价累计。目标为 0 时显示“未设置目标”。";
+    }
+
+    function saveAnnualSalesGoals() {
+      const year = document.getElementById("annualGoalYear")?.value;
+      if (!year) { alert("请先选择目标年度。"); return; }
+      const readTarget = id => { const n = Number(document.getElementById(id)?.value); return Number.isFinite(n) && n > 0 ? n : 0; };
+      const goals = {
+        sales: readTarget("annualGoalSales"),
+        wonCustomers: Math.floor(readTarget("annualGoalWonCustomers")),
+        quotes: Math.floor(readTarget("annualGoalQuotes")),
+        newCustomers: Math.floor(readTarget("annualGoalNewCustomers"))
+      };
+      let allGoals = {};
+      try { allGoals = JSON.parse(localStorage.getItem("tradeAnnualGoals") || "{}"); } catch (e) { allGoals = {}; }
+      allGoals[year] = goals;
+      try { localStorage.setItem("tradeAnnualGoals", JSON.stringify(allGoals)); renderAnnualSalesGoals(); alert(year + " 年度销售目标已保存。"); }
+      catch (error) { alert("目标保存失败，可能是浏览器存储空间不足。"); }
     }
 
     function renderCustomerList() {
@@ -2159,14 +2252,15 @@
       try {
         const backup = {
           app: "外贸综合计算器",
-          formatVersion: 3,
+          formatVersion: 4,
           exportedAt: new Date().toISOString(),
           data: {
             quotes: JSON.parse(localStorage.getItem(BACKUP_KEYS.quotes) || "[]"),
             customers: JSON.parse(localStorage.getItem(BACKUP_KEYS.customers) || "[]"),
             products: JSON.parse(localStorage.getItem(BACKUP_KEYS.products) || "[]"),
             followups: JSON.parse(localStorage.getItem("tradeFollowups") || "[]"),
-            monthlyGoals: JSON.parse(localStorage.getItem("tradeMonthlyGoals") || "{}")
+            monthlyGoals: JSON.parse(localStorage.getItem("tradeMonthlyGoals") || "{}"),
+            annualGoals: JSON.parse(localStorage.getItem("tradeAnnualGoals") || "{}")
           }
         };
 
@@ -2230,7 +2324,7 @@
         if (
           !backup ||
           backup.app !== "外贸综合计算器" ||
-          ![1, 2, 3].includes(backup.formatVersion) ||
+          ![1, 2, 3, 4].includes(backup.formatVersion) ||
           !data ||
           !validArray(data.quotes) ||
           !validArray(data.customers) ||
@@ -2243,6 +2337,7 @@
 
         const followups = backup.formatVersion >= 2 ? data.followups : [];
         const monthlyGoals = backup.formatVersion >= 3 && data.monthlyGoals && typeof data.monthlyGoals === "object" && !Array.isArray(data.monthlyGoals) ? data.monthlyGoals : {};
+        const annualGoals = backup.formatVersion >= 4 && data.annualGoals && typeof data.annualGoals === "object" && !Array.isArray(data.annualGoals) ? data.annualGoals : {};
 
         const summary =
           "备份文件内容：\n" +
@@ -2250,7 +2345,8 @@
           "客户资料：" + data.customers.length + " 条\n" +
           "产品资料：" + data.products.length + " 条\n" +
           "客户跟进：" + followups.length + " 条\n" +
-          "已保存月份目标：" + Object.keys(monthlyGoals).length + " 个月\n\n" +
+          "已保存月份目标：" + Object.keys(monthlyGoals).length + " 个月\n" +
+          "已保存年度目标：" + Object.keys(annualGoals).length + " 年\n\n" +
           "注意：恢复后，当前浏览器中的报价、客户、产品和跟进记录都将被备份文件替换。\n" +
           "建议先点击“导出全部数据备份”保存当前数据。\n\n" +
           "确定继续恢复吗？";
@@ -2262,7 +2358,8 @@
           [BACKUP_KEYS.customers, data.customers],
           [BACKUP_KEYS.products, data.products],
           ["tradeFollowups", followups],
-          ["tradeMonthlyGoals", monthlyGoals]
+          ["tradeMonthlyGoals", monthlyGoals],
+          ["tradeAnnualGoals", annualGoals]
         ];
         const previous = keys.map(([key]) => [key, localStorage.getItem(key)]);
 
