@@ -453,6 +453,12 @@
           <div id="annualForecastTable"></div>
           <p id="annualForecastNote" class="hint"></p>
         </div>
+        <div class="business-dashboard" id="smartBusinessAdvice" style="margin-top:18px">
+          <h3>🧭 智能经营建议 / Smart Business Insights</h3>
+          <p class="hint">根据报价成交率、客户跟进记录和待办日期，自动整理当前值得优先处理的业务事项。建议由明确的数据规则生成，不替代实际业务判断。</p>
+          <div id="smartBusinessAdviceList"></div>
+          <p id="smartBusinessAdviceNote" class="hint"></p>
+        </div>
       </div>
       <p id="customerDashboardNote" class="hint"></p>
     </div>
@@ -1204,6 +1210,7 @@
       renderAnnualSalesPerformance();
       renderAnnualSalesGoals();
       renderAnnualSalesForecast();
+      renderSmartBusinessAdvice();
 
       if (note) {
         const missing = list.length - datedCount;
@@ -1634,6 +1641,75 @@
           ? "预测口径：取最近 6 个完整月份的平均月报价量 × 历史报价成交率 × 有 FOB USD 金额的平均成交金额；保守/乐观情景分别按基准值的 70%/130%估算。客户联系与新增客户数据作为经营活动参考，不直接折算成收入。若历史报价或成交金额不足，预测可能为 0 或偏低；报价状态按当前状态统计，历史状态变化未单独留档。"
           : "最近 6 个完整月份暂无可用报价记录，暂时无法形成可靠预测。录入报价并更新成交状态后，系统会自动计算。";
       }
+    }
+
+    function renderSmartBusinessAdvice() {
+      const box = document.getElementById("smartBusinessAdviceList");
+      const note = document.getElementById("smartBusinessAdviceNote");
+      if (!box) return;
+
+      const quotes = getQuoteRecords();
+      const followups = readFollowups();
+      const now = new Date();
+      const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+      const historyMonths = [];
+      for (let i = 6; i >= 1; i--) {
+        const d = new Date(monthStart.getFullYear(), monthStart.getMonth() - i, 1);
+        historyMonths.push(d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"));
+      }
+      const monthOf = raw => {
+        const value = String(raw || "");
+        let d = new Date(value);
+        if (Number.isNaN(d.getTime())) {
+          const m = value.match(/(20\d{2})[-/年](\d{1,2})/);
+          if (m) d = new Date(Number(m[1]), Number(m[2]) - 1, 1);
+        }
+        return Number.isNaN(d.getTime()) ? "" : d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+      };
+      const recentQuotes = quotes.filter(q => historyMonths.includes(monthOf(q.date)));
+      const recentWon = recentQuotes.filter(q => q.status === "已成交");
+      const conversion = recentQuotes.length ? recentWon.length / recentQuotes.length : 0;
+      const activeFollowups = followups.filter(f => f.nextDate && !["已成交", "暂时搁置"].includes(f.status));
+      const overdue = activeFollowups.filter(f => f.nextDate < today);
+      const dueToday = activeFollowups.filter(f => f.nextDate === today);
+      const waiting = followups.filter(f => f.status === "等待回复").length;
+      const contacts = followups.filter(f => historyMonths.includes(monthOf(f.contactDate))).length;
+      const monthlyContacts = contacts / 6;
+
+      const advice = [];
+      if (overdue.length) {
+        advice.push({level:"优先处理", title:"先处理逾期客户跟进", detail:"目前有 " + overdue.length + " 条跟进记录已超过下次跟进日期。建议先联系这些客户，并及时更新跟进状态和下一次跟进日期。"});
+      }
+      if (dueToday.length) {
+        advice.push({level:"今日待办", title:"完成今天安排的客户联系", detail:"今天有 " + dueToday.length + " 条客户跟进待办。建议联系后立即记录客户反馈，避免遗漏后续动作。"});
+      }
+      if (!recentQuotes.length) {
+        advice.push({level:"数据积累", title:"先建立稳定的报价数据", detail:"最近 6 个完整月份没有可统计的报价。新增报价并及时更新报价状态后，系统才能逐步形成更有参考价值的成交分析。"});
+      } else if (conversion < 0.15) {
+        advice.push({level:"转化改善", title:"重点检查报价后的跟进", detail:"最近 6 个完整月份报价成交率为 " + (conversion * 100).toFixed(1) + "%。建议优先复盘未成交报价，确认客户是否收到报价、采购时间、价格反馈及技术要求，并安排下一次联系。"});
+      } else if (conversion < 0.3) {
+        advice.push({level:"持续优化", title:"提高重点报价的跟进质量", detail:"最近 6 个完整月份报价成交率为 " + (conversion * 100).toFixed(1) + "%。建议优先跟进有明确采购需求、规格已确认或主动询价的客户，并记录未成交原因。"});
+      } else {
+        advice.push({level:"保持优势", title:"复制有效的成交做法", detail:"最近 6 个完整月份报价成交率为 " + (conversion * 100).toFixed(1) + "%。建议总结近期成交客户的来源、产品和采购需求，把有效做法用于相似潜在客户。"});
+      }
+      if (monthlyContacts < 5) {
+        advice.push({level:"客户开发", title:"建立更稳定的客户联系节奏", detail:"近 6 个完整月份平均每月记录联系 " + monthlyContacts.toFixed(1) + " 次。建议制定每周客户开发与跟进安排，并把每次沟通录入系统。"});
+      } else {
+        advice.push({level:"客户开发", title:"持续维护客户联系节奏", detail:"近 6 个完整月份平均每月记录联系 " + monthlyContacts.toFixed(1) + " 次。建议优先维护有明确需求、等待回复或近期询价的客户。"});
+      }
+      if (waiting > 0) {
+        advice.push({level:"机会维护", title:"检查等待回复的客户", detail:"当前有 " + waiting + " 条跟进记录处于“等待回复”状态。建议根据上次沟通时间安排礼貌提醒，并避免短时间内重复打扰。"});
+      }
+
+      box.innerHTML = advice.map(item =>
+        '<div style="padding:12px 0;border-bottom:1px solid #e5e9ef">' +
+        '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:5px">' +
+        '<span style="display:inline-block;padding:3px 8px;border-radius:12px;background:#eef3f8;color:#34516b;font-size:12px">' + safeText(item.level) + '</span>' +
+        '<strong>' + safeText(item.title) + '</strong></div>' +
+        '<div>' + safeText(item.detail) + '</div></div>'
+      ).join("");
+      if (note) note.textContent = "统计范围：最近 6 个完整月份的报价和联系记录，以及当前未完成的跟进待办。建议按现有记录自动生成；如果跟进或报价状态未及时更新，分析结果也会受到影响。";
     }
 
     function saveAnnualSalesGoals() {
